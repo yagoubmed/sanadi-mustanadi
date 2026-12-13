@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.next/
+build/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+docker-volume-backups/
+.git-token
+storage/
+.DS_Store
+.tmp-*
+probe-legacy.ts

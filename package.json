@@ -1,0 +1,31 @@
+{
+  "name": "sanadi-mustanadi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SANADI MUSTANADI - سندي مستندي: AI-powered multilingual digital library and collaborative translation ecosystem",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev": "npm run dev --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @sanadi/db",
+    "db:migrate": "npm run db:migrate -w @sanadi/db",
+    "db:seed": "npm run db:seed -w @sanadi/db",
+    "db:demo-credits": "node scripts/seed-demo-credits.mjs",
+    "test:e2e": "node scripts/acceptance.mjs",
+    "backup:s3": "node scripts/backup-s3.mjs",
+    "backup:s3:loop": "node scripts/backup-loop.mjs",
+    "setup": "npm install && npm run db:generate && npm run db:migrate && npm run db:seed"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "fast-check": "^3.23.2",
+    "rxjs": "^7.8.1"
+  }
+}
