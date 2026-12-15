@@ -1,4 +1,4 @@
-const PUBLIC_API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
+﻿const PUBLIC_API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 // Server components run inside the web container, where "localhost" is not the API container.
 // Set API_SERVER_URL to the internal service URL; browsers continue using NEXT_PUBLIC_API_URL.
 const SERVER_API_BASE = process.env.API_SERVER_URL ?? PUBLIC_API_BASE;
@@ -146,6 +146,11 @@ export const endpoints = {
   updatePublication: (publicationId: string, body: {
     access?: 'FREE' | 'PAID'; priceCents?: number; currency?: string; title?: string; summary?: string;
   }) => api<PublicationDto>(`/publications/${publicationId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  replacePublicationFile: (publicationId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api<PublicationDto>(`/publications/${publicationId}/file`, { method: 'POST', body: form });
+  },
   unpublishPublication: (publicationId: string) => api<PublicationDto>(
     `/publications/${publicationId}/unpublish`,
     { method: 'POST', body: '{}' },
@@ -527,3 +532,4 @@ export interface CreditRateDto {
   sourceLanguage: { code: string };
   targetLanguage: { code: string };
 }
+

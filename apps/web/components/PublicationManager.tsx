@@ -1,6 +1,6 @@
-'use client';
+﻿'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, CheckCircle2, ExternalLink, RefreshCw, ShoppingBag, XCircle } from 'lucide-react';
 import { endpoints, type PublicationEditionDto, type PublicationManagerDto } from '../lib/api';
@@ -45,6 +45,7 @@ export function PublicationManager({
   const [data, setData] = useState<PublicationManagerDto | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const replaceFileRef = useRef<HTMLInputElement | null>(null);
   const [languageCode, setLanguageCode] = useState('');
   const [access, setAccess] = useState<'FREE' | 'PAID'>('FREE');
   const [price, setPrice] = useState('');
@@ -76,7 +77,7 @@ export function PublicationManager({
   const editionLabel = (edition: PublicationEditionDto) => {
     const name = locale === 'ar' ? edition.nameAr
       : locale === 'fr' ? edition.nameFr : edition.nameEn;
-    return edition.isOriginal ? `${name} · ${tr('originalEdition')}` : name;
+    return edition.isOriginal ? `${name} Â· ${tr('originalEdition')}` : name;
   };
 
   const selectEdition = (edition: PublicationEditionDto) => {
@@ -162,6 +163,30 @@ export function PublicationManager({
     }
   };
 
+  const replacePublishedFile = async (publicationId: string, file: File | null | undefined) => {
+    if (!file) return;
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf) {
+      const message = tr('pdfOnly');
+      setError(message);
+      notify(message, 'error');
+      return;
+    }
+    setBusy(publicationId);
+    try {
+      await endpoints.replacePublicationFile(publicationId, file);
+      notify(tr('pdfReplaced'), 'success');
+      await load();
+      onChanged?.();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : tr('error');
+      setError(message);
+      notify(message, 'error');
+    } finally {
+      setBusy('');
+      if (replaceFileRef.current) replaceFileRef.current.value = '';
+    }
+  };
   const purchaseAction = async (id: string, action: 'confirm' | 'cancel' | 'refund') => {
     setBusy(id);
     try {
@@ -255,7 +280,7 @@ export function PublicationManager({
         <div className="mt-5 rounded-xl border border-slate-200 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold text-navy-900">
-              {tr('publishEdition')} · {editionLabel(selected)}
+              {tr('publishEdition')} Â· {editionLabel(selected)}
             </h3>
             {selectedPublication && (
               <Link className="btn-secondary text-xs" href={`/${locale}/publications/${selectedPublication.id}`}>
@@ -343,6 +368,24 @@ export function PublicationManager({
                 >
                   <CheckCircle2 size={14} /> {tr('save')}
                 </button>
+                <input
+                  ref={replaceFileRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    void replacePublishedFile(selectedPublication.id, file);
+                  }}
+                />
+                <button
+                  className="btn-secondary text-xs"
+                  disabled={busy !== '' || selectedPublication.status !== 'PUBLISHED'}
+                  onClick={() => replaceFileRef.current?.click()}
+                  title={tr('replacePdfHint')}
+                >
+                  {busy === selectedPublication.id ? tr('replacingPdf') : tr('replacePdf')}
+                </button>
                 <button
                   className="btn-secondary text-xs text-red-700"
                   disabled={busy !== ''}
@@ -356,9 +399,9 @@ export function PublicationManager({
           {!selected.complete && !selectedPublication && (
             <p className="mt-2 text-xs text-amber-700">
               {locale === 'ar'
-                ? 'يجب اعتماد كل الفقرات قبل النشر.'
+                ? 'ÙŠØ¬Ø¨ Ø§Ø¹ØªÙ…Ø§Ø¯ ÙƒÙ„ Ø§Ù„ÙÙ‚Ø±Ø§Øª Ù‚Ø¨Ù„ Ø§Ù„Ù†Ø´Ø±.'
                 : locale === 'fr'
-                  ? 'Tous les paragraphes doivent être approuvés avant la publication.'
+                  ? 'Tous les paragraphes doivent Ãªtre approuvÃ©s avant la publication.'
                   : 'Every paragraph must be approved before publishing.'}
             </p>
           )}
@@ -404,7 +447,7 @@ export function PublicationManager({
         <h3 className="mb-2 font-semibold text-navy-900">{tr('sales')}</h3>
         <p className="mb-3 text-sm text-slate-600">
           {tr('salesRevenue')}: {money(data.publications.reduce((sum, publication) => sum + publication.grossCents, 0), 'USD', locale)}
-          {' · '}
+          {' Â· '}
           {data.publications.reduce((sum, publication) => sum + publication.salesCount, 0)}
         </p>
         {paidPurchases.length === 0 && <p className="text-sm text-slate-500">{tr('noPurchases')}</p>}
@@ -431,3 +474,5 @@ export function PublicationManager({
     </div>
   );
 }
+
+

@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+﻿import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PublicationCreateInput, PublicationUpdateInput, JOB, QUEUES } from '@sanadi/shared';
 import { PrismaService } from '../common/prisma.service';
@@ -7,6 +8,7 @@ import { QueueService } from '../common/queue.service';
 import { DocumentAccessService } from '../common/document-access.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/current-user.decorator';
+import { VirusScanService } from '../common/virus-scan.service';
 
 const publicationInclude = {
   language: true,
@@ -44,6 +46,7 @@ export class PublicationsService {
     private readonly queues: QueueService,
     private readonly access: DocumentAccessService,
     private readonly audit: AuditService,
+    private readonly virusScan: VirusScanService,
   ) {}
 
   private findRow(id: string): Promise<PublicationRow | null> {
@@ -494,6 +497,64 @@ export class PublicationsService {
     return this.get(publication.id, user);
   }
 
+
+  async replaceFile(id: string, user: AuthUser, file: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+    const pub = await this.findRow(id);
+    if (!pub) throw new NotFoundException('Publication not found');
+    if (!this.isManager(user, pub)) throw new ForbiddenException('Not permitted to manage this publication');
+    if (pub.status !== 'PUBLISHED') throw new BadRequestException('Publish the edition before replacing its file');
+
+    const isPdf = file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname);
+    if (!isPdf) throw new BadRequestException('Only PDF files are supported for publication replacement');
+    if (!file.buffer?.length) throw new BadRequestException('An empty file cannot be published');
+
+    await this.virusScan.scanBuffer(file.buffer, file.originalname);
+
+    const storageKey = this.storage.buildKey('publications/' + pub.documentId + '/' + pub.language.code, file.originalname);
+    await this.storage.putObject(storageKey, file.buffer, 'application/pdf');
+
+    const generatedFile = await this.prisma.generatedFile.create({
+      data: {
+        documentId: pub.documentId,
+        languageId: pub.languageId,
+        format: 'pdf',
+        kind: 'PUBLICATION_MANUAL_UPLOAD',
+        storageKey,
+        fileSize: file.size,
+        checksum: createHash('sha256').update(file.buffer).digest('hex'),
+      },
+    });
+
+    await this.prisma.documentPublication.update({
+      where: { id },
+      data: {
+        generatedFileId: generatedFile.id,
+        status: 'PUBLISHED',
+        publishedAt: pub.publishedAt ?? new Date(),
+        errorMessage: null,
+      },
+    });
+
+    if (!pub.isOriginal) {
+      await this.publishLanguage(pub.documentId, pub.languageId);
+    }
+
+    await this.audit.log({
+      actorId: user.id,
+      action: 'PUBLICATION_FILE_REPLACED',
+      entityType: 'DocumentPublication',
+      entityId: id,
+      metadata: {
+        documentId: pub.documentId,
+        languageCode: pub.language.code,
+        filename: file.originalname,
+        fileSize: file.size,
+        generatedFileId: generatedFile.id,
+      },
+    });
+
+    return this.get(id, user);
+  }
   async unpublish(id: string, user: AuthUser) {
     const pub = await this.findRow(id);
     if (!pub) throw new NotFoundException('Publication not found');
@@ -671,3 +732,8 @@ export class PublicationsService {
     }));
   }
 }
+
+
+
+
+

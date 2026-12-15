@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+﻿import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicationsService } from './publications.service';
 import { AuthUser } from '../common/current-user.decorator';
@@ -28,7 +28,7 @@ const admin: AuthUser = {
 const language = {
   id: 'lang-en',
   code: 'en',
-  nameAr: 'الإنجليزية',
+  nameAr: 'Ø§Ù„Ø¥Ù†Ø¬Ù„ÙŠØ²ÙŠØ©',
   nameEn: 'English',
   nameFr: 'Anglais',
   direction: 'ltr',
@@ -126,12 +126,14 @@ function createHarness() {
   };
   const queues = { enqueue: vi.fn().mockResolvedValue('job1') };
   const audit = { log: vi.fn().mockResolvedValue(undefined) };
+  const virusScan = { scanBuffer: vi.fn().mockResolvedValue(undefined) };
   const service = new PublicationsService(
     prisma as never,
     storage as never,
     queues as never,
     access as never,
     audit as never,
+    virusScan as never,
   );
   return { service, prisma, storage, access, queues, audit };
 }
@@ -191,7 +193,7 @@ describe('public publication access', () => {
         isOriginal: false,
         access: 'PAID',
         priceCents: 500,
-        language: { ...language, id: 'lang-ar', code: 'ar', nameEn: 'Arabic', nameAr: 'العربية', nameFr: 'Arabe' },
+        language: { ...language, id: 'lang-ar', code: 'ar', nameEn: 'Arabic', nameAr: 'Ø§Ù„Ø¹Ø±Ø¨ÙŠØ©', nameFr: 'Arabe' },
       },
     ]);
 
@@ -390,3 +392,4 @@ describe('publishing editions', () => {
     });
   });
 });
+

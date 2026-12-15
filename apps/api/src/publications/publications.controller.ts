@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+﻿import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import multer from 'multer';
 import {
   publicationCreateSchema,
   publicationUpdateSchema,
@@ -9,6 +11,7 @@ import { Public } from '../common/public.decorator';
 import { CurrentUser, AuthUser } from '../common/current-user.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PublicationsService } from './publications.service';
+import { env } from '../common/env';
 
 @Controller()
 export class PublicationsController {
@@ -56,6 +59,20 @@ export class PublicationsController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.publications.update(id, user, body);
+  }
+
+  @Post('publications/:id/file')
+  @UseInterceptors(FileInterceptor('file', {
+    storage: multer.memoryStorage(),
+    limits: { fileSize: env.maxUploadBytes, files: 1 },
+  }))
+  replaceFile(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    if (!file) throw new BadRequestException('A PDF file is required');
+    return this.publications.replaceFile(id, user, file);
   }
 
   @Post('publications/:id/unpublish')
