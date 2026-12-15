@@ -1,0 +1,33 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: sanadi-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SANADI_DOMAIN: ${SANADI_DOMAIN:?Set SANADI_DOMAIN before enabling TLS}
+      SANADI_S3_DOMAIN: ${SANADI_S3_DOMAIN:?Set SANADI_S3_DOMAIN before enabling TLS}
+      SANADI_EMAIL: ${SANADI_EMAIL:?Set SANADI_EMAIL before enabling TLS}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - api
+      - minio
+
+  api:
+    environment:
+      S3_PUBLIC_ENDPOINT: https://${SANADI_S3_DOMAIN:?Set SANADI_S3_DOMAIN before enabling TLS}
+
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: https://${SANADI_DOMAIN:?Set SANADI_DOMAIN before enabling TLS}/api
+
+volumes:
+  caddy-data:
+  caddy-config:

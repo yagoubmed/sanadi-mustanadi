@@ -1,0 +1,1011 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+  // The API runs on Alpine (musl) while the worker image is Debian (glibc)
+  // because XeLaTeX and its Arabic fonts are packaged for Debian.
+  binaryTargets   = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector, pg_trgm(map: "pg_trgm"), uuid_ossp(map: "uuid-ossp")]
+}
+
+// ---------------------------------------------------------------------------
+// Identity and access control
+// ---------------------------------------------------------------------------
+
+enum RoleName {
+  GUEST
+  USER
+  TRANSLATOR
+  ADMIN
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        RoleName         @unique
+  description String?
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id                  String                   @id @default(cuid())
+  email               String                   @unique
+  passwordHash        String
+  displayName         String
+  roleId              String
+  role                Role                     @relation(fields: [roleId], references: [id])
+  interfaceLang       String                   @default("ar")
+  isActive            Boolean                  @default(true)
+  emailVerified       Boolean                  @default(false)
+  twoFactorEnabled    Boolean                  @default(false)
+  twoFactorSecret     String?
+  ownedDocuments      Document[]               @relation("DocumentOwner")
+  manualTranslationRequests ManualTranslationRequest[] @relation("ManualTranslationRequester")
+  documentPermissions DocumentPermission[]
+  tasks               TranslationTask[]
+  reviews             TranslationReview[]
+  corrections         TranslationCorrection[]
+  translationVersions TranslationVersion[]     @relation("TranslationVersionCreator")
+  votes               TranslationVote[]
+  reports             TranslationReport[]      @relation("TranslationReporter")
+  bookmarks           Bookmark[]
+  readingHistory      ReadingHistory[]
+  downloadHistory     DownloadHistory[]
+  copyrightReports    CopyrightReport[]        @relation("CopyrightReporter")
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  visualReviews       VisualReviewRecord[]     @relation("VisualReviewer")
+  reviewedVisuals     VisualElement[]          @relation("VisualElementReviewer")
+  passwordResets      PasswordResetToken[]
+  creditEntries       TranslationCreditEntry[] @relation("CreditPayee")
+  settledCredits      TranslationCreditEntry[] @relation("CreditSettler")
+  publishedPublications DocumentPublication[]   @relation("DocumentPublisher")
+  purchases           DocumentPurchase[]       @relation("DocumentBuyer")
+  confirmedPurchases  DocumentPurchase[]       @relation("DocumentPurchaseConfirmer")
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Languages, categories, licensing
+// ---------------------------------------------------------------------------
+
+model Language {
+  id                  String                  @id @default(cuid())
+  code                String                  @unique
+  nameAr              String
+  nameEn              String
+  nameFr              String
+  direction           String                  @default("ltr")
+  isSourceEnabled     Boolean                 @default(true)
+  isTargetEnabled     Boolean                 @default(true)
+  isActive            Boolean                 @default(true)
+  documents           Document[]              @relation("DocumentOriginalLanguage")
+  documentLangs       DocumentLanguage[]
+  manualTranslationRequests ManualTranslationRequest[]
+  translations        Translation[]
+  sourceMemoryEntries TranslationMemory[]     @relation("MemorySourceLanguage")
+  targetMemoryEntries TranslationMemory[]     @relation("MemoryTargetLanguage")
+  creditRatesAsSource TranslationCreditRate[] @relation("CreditRateSourceLanguage")
+  creditRatesAsTarget TranslationCreditRate[] @relation("CreditRateTargetLanguage")
+  terminology         Terminology[]
+  tasks               TranslationTask[]
+  publications        DocumentPublication[]
+  createdAt           DateTime                @default(now())
+}
+
+model DocumentCategory {
+  id        String     @id @default(cuid())
+  slug      String     @unique
+  nameAr    String
+  nameEn    String
+  nameFr    String
+  documents Document[]
+  createdAt DateTime   @default(now())
+}
+
+enum CopyrightStatus {
+  PUBLIC_DOMAIN
+  CREATIVE_COMMONS
+  COPYRIGHT_PROTECTED
+  USER_OWNED
+  PERMISSION_GRANTED
+  UNKNOWN
+}
+
+model CopyrightLicense {
+  id                  String     @id @default(cuid())
+  code                String     @unique
+  name                String
+  requiresAttribution Boolean    @default(false)
+  allowsDistribution  Boolean    @default(false)
+  documents           Document[]
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+  UNLISTED
+}
+
+enum DocumentStatus {
+  UPLOADED
+  EXTRACTING
+  READY
+  FAILED
+  UNDER_COPYRIGHT_REVIEW
+}
+
+enum ManualTranslationRequestStatus {
+  OPEN
+  COMPLETED
+}
+
+/// A published edition is always a visitor-readable PDF. The original edition
+/// or any fully approved translation may be published once, free or paid.
+enum PublicationAccess {
+  FREE
+  PAID
+}
+
+enum PublicationStatus {
+  PROCESSING
+  PUBLISHED
+  FAILED
+  UNPUBLISHED
+}
+
+enum PurchaseStatus {
+  PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+}
+
+// ---------------------------------------------------------------------------
+// Documents and structured content
+// ---------------------------------------------------------------------------
+
+model Document {
+  id                 String            @id @default(cuid())
+  ownerId            String
+  owner              User              @relation("DocumentOwner", fields: [ownerId], references: [id])
+  categoryId         String?
+  category           DocumentCategory? @relation(fields: [categoryId], references: [id])
+  originalLanguageId String
+  originalLanguage   Language          @relation("DocumentOriginalLanguage", fields: [originalLanguageId], references: [id])
+  copyrightLicenseId String?
+  copyrightLicense   CopyrightLicense? @relation(fields: [copyrightLicenseId], references: [id])
+
+  title           String
+  subtitle        String?
+  authorName      String?
+  description     String?
+  keywords        String[]
+  publicationYear Int?
+
+  originalFilename String
+  mimeType         String
+  fileSize         Int
+  contentHash      String?
+  storageKey       String
+  coverStorageKey  String?
+
+  copyrightStatus           CopyrightStatus @default(UNKNOWN)
+  visibility                Visibility      @default(PRIVATE)
+  allowOnlineRead           Boolean         @default(true)
+  allowDownloadOriginal     Boolean         @default(false)
+  allowDownloadTranslations Boolean         @default(true)
+  allowAiTranslation        Boolean         @default(true)
+  allowCommunityCorrections Boolean         @default(true)
+  allowPublicTmReuse        Boolean         @default(false)
+  allowSharing              Boolean         @default(false)
+  underCopyrightReview      Boolean         @default(false)
+
+  status               DocumentStatus       @default(UPLOADED)
+  errorMessage         String?
+  detectedLanguageCode String?
+  extractionMetadata   Json                 @default("{}")
+  searchVector         Json?
+  versions             DocumentVersion[]
+  blocks               ContentBlock[]
+  visualElements       VisualElement[]
+  languages            DocumentLanguage[]
+  manualTranslationRequests ManualTranslationRequest[]
+  translations         Translation[]
+  tasks                TranslationTask[]
+  bookmarks            Bookmark[]
+  readingHistory       ReadingHistory[]
+  downloadHistory      DownloadHistory[]
+  generatedFiles       GeneratedFile[]
+  permissions          DocumentPermission[]
+  copyrightReports     CopyrightReport[]
+  terminology          Terminology[]
+  approvalPolicies     ApprovalPolicy[]
+  publications         DocumentPublication[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  @@index([visibility, status, createdAt])
+  @@index([ownerId, createdAt])
+  @@index([ownerId, contentHash])
+  @@index([originalLanguageId])
+}
+
+model DocumentVersion {
+  id            String         @id @default(cuid())
+  documentId    String
+  document      Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  storageKey    String
+  changeNote    String?
+  isCurrent     Boolean        @default(false)
+  blocks        ContentBlock[]
+  createdAt     DateTime       @default(now())
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, isCurrent])
+}
+
+model DocumentLanguage {
+  id            String    @id @default(cuid())
+  documentId    String
+  languageId    String
+  document      Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  language      Language  @relation(fields: [languageId], references: [id])
+  isPublished   Boolean   @default(false)
+  publishedAt   DateTime?
+  segmentCount  Int       @default(0)
+  approvedCount Int       @default(0)
+  averageRating Float     @default(0)
+  createdAt     DateTime  @default(now())
+
+  @@unique([documentId, languageId])
+}
+
+/// One visitor-facing PDF edition per document language. The original language
+/// and every fully approved translation can be published independently, either
+/// free or with a sale price. Paid access is granted by a confirmed purchase.
+model DocumentPublication {
+  id              String            @id @default(cuid())
+  documentId      String
+  document        Document          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  languageId      String
+  language        Language          @relation(fields: [languageId], references: [id])
+  isOriginal      Boolean           @default(false)
+  title           String
+  summary         String?
+  access          PublicationAccess @default(FREE)
+  priceCents      Int               @default(0)
+  currency        String            @default("USD")
+  status          PublicationStatus @default(PROCESSING)
+  generatedFileId String?           @unique
+  generatedFile   GeneratedFile?    @relation(fields: [generatedFileId], references: [id], onDelete: SetNull)
+  publishedById   String
+  publishedBy     User              @relation("DocumentPublisher", fields: [publishedById], references: [id])
+  publishedAt     DateTime?
+  salesCount      Int               @default(0)
+  grossCents      Int               @default(0)
+  errorMessage    String?
+  purchases       DocumentPurchase[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([documentId, languageId])
+  @@index([status, publishedAt])
+  @@index([documentId])
+}
+
+model DocumentPurchase {
+  id               String              @id @default(cuid())
+  publicationId    String
+  publication      DocumentPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  buyerId          String
+  buyer            User                @relation("DocumentBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  amountCents      Int
+  currency         String              @default("USD")
+  status           PurchaseStatus      @default(PENDING)
+  paymentMethod    String              @default("MANUAL")
+  paymentReference String?
+  confirmedById    String?
+  confirmedBy      User?               @relation("DocumentPurchaseConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  confirmedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([publicationId, buyerId])
+  @@index([buyerId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// A document owner opens a manual translation request; translators propose
+/// paragraphs and any translator or the owner approves one suggestion each.
+model ManualTranslationRequest {
+  id               String                        @id @default(cuid())
+  documentId       String
+  document         Document                      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  targetLanguageId String
+  targetLanguage   Language                      @relation(fields: [targetLanguageId], references: [id])
+  requestedById    String
+  requestedBy      User                          @relation("ManualTranslationRequester", fields: [requestedById], references: [id])
+  status           ManualTranslationRequestStatus @default(OPEN)
+  createdAt        DateTime                      @default(now())
+  completedAt      DateTime?
+
+  @@unique([documentId, targetLanguageId])
+  @@index([status, createdAt])
+}
+
+model ContentBlockType {
+  // This model is a documentation anchor; actual block types are stored as
+  // strings so new structural types do not require a migration.
+  id String @id @default(cuid())
+}
+
+enum BlockType {
+  DOCUMENT_TITLE
+  CHAPTER
+  HEADING
+  SUBHEADING
+  PARAGRAPH
+  LIST
+  LIST_ITEM
+  TABLE
+  TABLE_CELL
+  IMAGE
+  CAPTION
+  CHART
+  DIAGRAM
+  MATH
+  REFERENCE
+  BIBLIOGRAPHY
+  FOOTNOTE
+  HYPERLINK
+  CODE
+}
+
+model ContentBlock {
+  id                String          @id @default(cuid())
+  stableUuid        String          @unique @default(uuid())
+  documentId        String
+  document          Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentVersionId String
+  documentVersion   DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+  parentId          String?
+  parent            ContentBlock?   @relation("BlockTree", fields: [parentId], references: [id])
+  children          ContentBlock[]  @relation("BlockTree")
+
+  type             BlockType
+  orderIndex       Int
+  path             String[]
+  text             String?
+  metadata         Json      @default("{}")
+  sourceLanguageId String?
+  wordCount        Int       @default(0)
+  isTranslatable   Boolean   @default(true)
+
+  translations   Translation[]
+  visualElements VisualElement[]
+  memoryEntries  TranslationMemory[]
+  createdAt      DateTime            @default(now())
+
+  @@unique([documentVersionId, stableUuid])
+  @@index([documentVersionId, parentId, orderIndex])
+  @@index([documentId, type])
+}
+
+model VisualElement {
+  id                   String               @id @default(cuid())
+  documentId           String
+  document             Document             @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  contentBlockId       String?
+  contentBlock         ContentBlock?        @relation(fields: [contentBlockId], references: [id])
+  kind                 String
+  originalStorageKey   String
+  translatedStorageKey String?
+  ocrText              String?
+  translatedText       String?
+  coordinates          Json?
+  status               String               @default("EXTRACTED")
+  // AI visual output is never authoritative until a human reviewer accepts it.
+  reviewStatus         String               @default("NOT_REVIEWED")
+  reviewedSuggestion   Json?
+  reviewedById         String?
+  reviewedBy           User?                @relation("VisualElementReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt           DateTime?
+  reviewNote           String?
+  reviews              VisualReviewRecord[]
+  createdAt            DateTime             @default(now())
+
+  @@index([documentId, reviewStatus])
+}
+
+model VisualReviewRecord {
+  id                 String        @id @default(cuid())
+  visualElementId    String
+  visualElement      VisualElement @relation(fields: [visualElementId], references: [id], onDelete: Cascade)
+  reviewerId         String
+  reviewer           User          @relation("VisualReviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  decision           String
+  originalSuggestion Json
+  reviewedSuggestion Json?
+  note               String?
+  createdAt          DateTime      @default(now())
+
+  @@index([visualElementId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Translation, versions, evaluation, approval
+// ---------------------------------------------------------------------------
+
+enum TranslationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Translation {
+  id               String                  @id @default(cuid())
+  documentId       String
+  document         Document                @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sourceBlockId    String
+  sourceBlock      ContentBlock            @relation(fields: [sourceBlockId], references: [id], onDelete: Cascade)
+  targetLanguageId String
+  targetLanguage   Language                @relation(fields: [targetLanguageId], references: [id])
+  status           TranslationStatus       @default(PENDING)
+  currentVersionId String?                 @unique
+  currentVersion   TranslationVersion?     @relation("CurrentTranslationVersion", fields: [currentVersionId], references: [id])
+  versions         TranslationVersion[]    @relation("TranslationVersions")
+  reviews          TranslationReview[]
+  reports          TranslationReport[]
+  corrections      TranslationCorrection[] @relation("CorrectionParagraph")
+  averageScore     Float                   @default(0)
+  reviewCount      Int                     @default(0)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@unique([sourceBlockId, targetLanguageId])
+  @@index([documentId, targetLanguageId, status])
+}
+
+model TranslationVersion {
+  id               String                  @id @default(cuid())
+  translationId    String
+  translation      Translation             @relation("TranslationVersions", fields: [translationId], references: [id], onDelete: Cascade)
+  currentFor       Translation?            @relation("CurrentTranslationVersion")
+  versionNumber    Int
+  translatedText   String
+  provider         String
+  model            String
+  style            String?
+  qualityLevel     String?
+  sourceHash       String
+  origin           String                  @default("AI")
+  createdById      String?
+  createdBy        User?                   @relation("TranslationVersionCreator", fields: [createdById], references: [id])
+  isCurrent        Boolean                 @default(false)
+  approvedAt       DateTime?
+  approvedById     String?
+  metadata         Json                    @default("{}")
+  reviews          TranslationReview[]
+  corrections      TranslationCorrection[] @relation("CorrectionTarget")
+  correctionResult TranslationCorrection?  @relation("CorrectionAcceptedAs")
+  reports          TranslationReport[]
+  approvals        ApprovalRecord[]
+  memoryEntries    TranslationMemory[]
+  createdAt        DateTime                @default(now())
+
+  @@unique([translationId, versionNumber])
+  @@index([translationId, isCurrent])
+}
+
+model TranslationReview {
+  id                   String             @id @default(cuid())
+  translationId        String
+  translation          Translation        @relation(fields: [translationId], references: [id], onDelete: Cascade)
+  translationVersionId String
+  translationVersion   TranslationVersion @relation(fields: [translationVersionId], references: [id], onDelete: Cascade)
+  reviewerId           String
+  reviewer             User               @relation(fields: [reviewerId], references: [id])
+  accuracy             Int
+  grammar              Int
+  readability          Int
+  terminology          Int
+  contextPreservation  Int
+  completeness         Int
+  overallScore         Float
+  comment              String?
+  createdAt            DateTime           @default(now())
+
+  @@unique([translationVersionId, reviewerId])
+  @@index([translationId, createdAt])
+}
+
+model CorrectionStatus {
+  id String @id @default(cuid())
+}
+
+enum CorrectionState {
+  PROPOSED
+  ACCEPTED
+  REJECTED
+}
+
+model TranslationCorrection {
+  id                   String              @id @default(cuid())
+  // A paragraph is a Translation (one source block + one target language).
+  // Keeping the paragraph id on the correction lets us enforce one correction
+  // per paragraph per submitter, even after new versions are created.
+  translationId        String
+  translation          Translation         @relation("CorrectionParagraph", fields: [translationId], references: [id], onDelete: Cascade)
+  translationVersionId String
+  translationVersion   TranslationVersion  @relation("CorrectionTarget", fields: [translationVersionId], references: [id], onDelete: Cascade)
+  proposedById         String
+  proposedBy           User                @relation(fields: [proposedById], references: [id])
+  proposedText         String
+  reason               String?
+  state                CorrectionState     @default(PROPOSED)
+  acceptedVersionId    String?             @unique
+  acceptedVersion      TranslationVersion? @relation("CorrectionAcceptedAs", fields: [acceptedVersionId], references: [id])
+  votes                TranslationVote[]
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  // One person may correct a paragraph once; later submissions update this row.
+  @@unique([translationId, proposedById])
+  @@index([translationVersionId, state])
+}
+
+model TranslationVote {
+  id           String                @id @default(cuid())
+  correctionId String
+  correction   TranslationCorrection @relation(fields: [correctionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value        Int
+  createdAt    DateTime              @default(now())
+
+  @@unique([correctionId, userId])
+}
+
+enum ReportSeverity {
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+model TranslationReport {
+  id                   String             @id @default(cuid())
+  translationId        String
+  translation          Translation        @relation(fields: [translationId], references: [id], onDelete: Cascade)
+  translationVersionId String
+  translationVersion   TranslationVersion @relation(fields: [translationVersionId], references: [id], onDelete: Cascade)
+  reporterId           String
+  reporter             User               @relation("TranslationReporter", fields: [reporterId], references: [id])
+  severity             ReportSeverity
+  reason               String
+  status               ReportStatus       @default(OPEN)
+  resolvedById         String?
+  resolvedAt           DateTime?
+  createdAt            DateTime           @default(now())
+
+  @@index([translationVersionId, status, severity])
+}
+
+model ApprovalPolicy {
+  id                      String           @id @default(cuid())
+  name                    String
+  documentId              String?
+  document                Document?        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  minReviewers            Int              @default(5)
+  minAverageScore         Float            @default(4.5)
+  blockOnCriticalReports  Boolean          @default(true)
+  blockOnSuspiciousVoting Boolean          @default(true)
+  isDefault               Boolean          @default(false)
+  isActive                Boolean          @default(true)
+  approvals               ApprovalRecord[]
+  createdAt               DateTime         @default(now())
+}
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+  PENDING
+}
+
+model ApprovalRecord {
+  id                   String             @id @default(cuid())
+  translationVersionId String
+  translationVersion   TranslationVersion @relation(fields: [translationVersionId], references: [id], onDelete: Cascade)
+  policyId             String?
+  policy               ApprovalPolicy?    @relation(fields: [policyId], references: [id])
+  decision             ApprovalDecision
+  reviewerCount        Int
+  averageScore         Float
+  criticalReports      Int
+  suspiciousVoting     Boolean
+  overrideById         String?
+  reason               String?
+  createdAt            DateTime           @default(now())
+
+  @@index([translationVersionId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Translation memory
+// ---------------------------------------------------------------------------
+
+enum MemoryApproval {
+  APPROVED
+  PENDING
+  REJECTED
+}
+
+model TranslationMemory {
+  id                   String                       @id @default(cuid())
+  sourceBlockId        String
+  sourceBlock          ContentBlock                 @relation(fields: [sourceBlockId], references: [id], onDelete: Cascade)
+  sourceLanguageId     String
+  sourceLanguage       Language                     @relation("MemorySourceLanguage", fields: [sourceLanguageId], references: [id])
+  targetLanguageId     String
+  targetLanguage       Language                     @relation("MemoryTargetLanguage", fields: [targetLanguageId], references: [id])
+  sourceText           String
+  normalizedSourceText String
+  translatedText       String
+  context              Json                         @default("{}")
+  translationVersionId String
+  translationVersion   TranslationVersion           @relation(fields: [translationVersionId], references: [id], onDelete: Cascade)
+  provider             String
+  model                String
+  reviewerId           String?
+  qualityScore         Float                        @default(0)
+  approvalStatus       MemoryApproval               @default(PENDING)
+  reuseCount           Int                          @default(0)
+  embedding            Unsupported("vector(1536)")?
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
+
+  @@index([targetLanguageId, approvalStatus])
+  @@index([normalizedSourceText])
+  @@index([sourceLanguageId, targetLanguageId])
+}
+
+model Terminology {
+  id               String   @id @default(cuid())
+  documentId       String
+  document         Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sourceTerm       String
+  targetLanguageId String
+  targetLanguage   Language @relation(fields: [targetLanguageId], references: [id])
+  targetTerm       String
+  createdById      String?
+  createdAt        DateTime @default(now())
+
+  @@unique([documentId, sourceTerm, targetLanguageId])
+}
+
+// ---------------------------------------------------------------------------
+// Jobs, AI configuration
+// ---------------------------------------------------------------------------
+
+enum TaskStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model TranslationTask {
+  id                   String      @id @default(cuid())
+  documentId           String
+  document             Document    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  targetLanguageId     String
+  targetLanguage       Language    @relation(fields: [targetLanguageId], references: [id])
+  requestedById        String
+  requestedBy          User        @relation(fields: [requestedById], references: [id])
+  providerId           String?
+  provider             AIProvider? @relation(fields: [providerId], references: [id])
+  modelId              String?
+  model                AIModel?    @relation(fields: [modelId], references: [id])
+  style                String      @default("academic")
+  qualityLevel         String      @default("standard")
+  useTerminology       Boolean     @default(true)
+  useTranslationMemory Boolean     @default(true)
+  status               TaskStatus  @default(QUEUED)
+  progress             Int         @default(0)
+  totalBlocks          Int         @default(0)
+  processedBlocks      Int         @default(0)
+  errorMessage         String?
+  idempotencyKey       String      @unique
+  correlationId        String?
+  createdAt            DateTime    @default(now())
+  startedAt            DateTime?
+  completedAt          DateTime?
+
+  @@index([documentId, status])
+  @@index([correlationId])
+}
+
+/**
+ * Worker-recorded provider calls: latency, queue wait, token usage and labeled cost estimates.
+ */
+model AiCallMetric {
+  id               String   @id @default(cuid())
+  correlationId    String?
+  taskId           String?
+  documentId       String?
+  userId           String?
+  kind             String
+  provider         String
+  model            String
+  status           String
+  durationMs       Int
+  queueWaitMs      Int?
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  pricingKnown     Boolean  @default(false)
+  estimatedCostUsd Float    @default(0)
+  errorMessage     String?
+  createdAt        DateTime @default(now())
+
+  @@index([correlationId])
+  @@index([provider, createdAt])
+  @@index([documentId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model AIProvider {
+  id          String            @id @default(cuid())
+  code        String            @unique
+  displayName String
+  isEnabled   Boolean           @default(true)
+  config      Json              @default("{}")
+  models      AIModel[]
+  tasks       TranslationTask[]
+  createdAt   DateTime          @default(now())
+}
+
+model AIModel {
+  id                   String            @id @default(cuid())
+  providerId           String
+  provider             AIProvider        @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  code                 String
+  displayName          String
+  isEnabled            Boolean           @default(true)
+  costPerMillionInput  Float             @default(0)
+  costPerMillionOutput Float             @default(0)
+  tasks                TranslationTask[]
+
+  @@unique([providerId, code])
+}
+
+// ---------------------------------------------------------------------------
+// User activity and downloads
+// ---------------------------------------------------------------------------
+
+model Bookmark {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, documentId])
+}
+
+model ReadingHistory {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  documentId   String
+  document     Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  languageId   String?
+  progress     Int      @default(0)
+  lastBlockId  String?
+  sessionStart DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([documentId, updatedAt])
+}
+
+model GeneratedFile {
+  id          String    @id @default(cuid())
+  documentId  String
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  languageId  String?
+  format      String
+  kind        String    @default("TRANSLATION")
+  storageKey  String
+  fileSize    Int
+  checksum    String
+  isBilingual Boolean   @default(false)
+  expiresAt   DateTime?
+  publication DocumentPublication?
+  createdAt   DateTime  @default(now())
+
+  @@index([documentId, languageId, format])
+}
+
+model DownloadHistory {
+  id              String   @id @default(cuid())
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  documentId      String
+  document        Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  generatedFileId String?
+  languageId      String?
+  format          String
+  kind            String
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+
+  @@index([documentId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model DocumentPermission {
+  id                      String   @id @default(cuid())
+  documentId              String
+  document                Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  userId                  String
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canRead                 Boolean  @default(true)
+  canDownloadOriginal     Boolean  @default(false)
+  canDownloadTranslations Boolean  @default(true)
+  canTranslate            Boolean  @default(true)
+  canCorrect              Boolean  @default(true)
+
+  @@unique([documentId, userId])
+}
+
+model CopyrightReport {
+  id          String   @id @default(cuid())
+  documentId  String
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  reporterId  String
+  reporter    User     @relation("CopyrightReporter", fields: [reporterId], references: [id])
+  reason      String
+  details     String?
+  evidenceUrl String?
+  status      String   @default("OPEN")
+  handledById String?
+  resolution  String?
+  createdAt   DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  data      Json     @default("{}")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json     @default("{}")
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Translator earnings: configurable per-pair rates and an auditable ledger.
+// Nothing here performs a payment; an administrator marks entries settled.
+// ---------------------------------------------------------------------------
+
+enum CreditEntrySource {
+  TRANSLATION_APPROVAL
+  CORRECTION_ACCEPTED
+}
+
+enum CreditEntryStatus {
+  OUTSTANDING
+  SETTLED
+}
+
+model TranslationCreditRate {
+  id               String   @id @default(cuid())
+  sourceLanguageId String
+  targetLanguageId String
+  usdPerWords      Float    @default(1)
+  wordBase         Int      @default(100)
+  correctionFactor Float    @default(0.25)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  sourceLanguage   Language @relation("CreditRateSourceLanguage", fields: [sourceLanguageId], references: [id])
+  targetLanguage   Language @relation("CreditRateTargetLanguage", fields: [targetLanguageId], references: [id])
+
+  @@unique([sourceLanguageId, targetLanguageId])
+  @@index([isActive])
+}
+
+model TranslationCreditEntry {
+  id                   String            @id @default(cuid())
+  payeeId              String?
+  payeeName            String
+  payeeEmail           String
+  sourceType           CreditEntrySource
+  sourceId             String
+  translationId        String?
+  translationVersionId String?
+  documentId           String?
+  sourceLanguageCode   String
+  targetLanguageCode   String
+  sourceWords          Int
+  usdPerWords          Float
+  wordBase             Int
+  factor               Float
+  amountUsd            Float
+  rateId               String?
+  rateSource           String            @default("default")
+  status               CreditEntryStatus @default(OUTSTANDING)
+  settledById          String?
+  settledAt            DateTime?
+  settlementNote       String?
+  createdAt            DateTime          @default(now())
+  payee                User?             @relation("CreditPayee", fields: [payeeId], references: [id], onDelete: SetNull)
+  settledBy            User?             @relation("CreditSettler", fields: [settledById], references: [id], onDelete: SetNull)
+
+  @@unique([sourceType, sourceId])
+  @@index([payeeId, status, createdAt])
+  @@index([status, createdAt])
+}

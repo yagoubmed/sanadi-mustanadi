@@ -1,0 +1,33 @@
+{
+  email {$SANADI_EMAIL}
+}
+
+{$SANADI_DOMAIN} {
+  encode zstd gzip
+
+  request_body {
+    max_size 100MB
+  }
+
+  @api path /api/*
+  handle @api {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    reverse_proxy web:3000
+  }
+}
+
+# Presigned URLs are generated with S3_PUBLIC_ENDPOINT=https://<SANADI_S3_DOMAIN>.
+# Keep the external Host header so MinIO/SILO signature validation succeeds.
+{$SANADI_S3_DOMAIN} {
+  request_body {
+    max_size 100MB
+  }
+
+  reverse_proxy minio:9000 {
+    header_up Host {host}
+    header_up X-Forwarded-Proto {scheme}
+  }
+}

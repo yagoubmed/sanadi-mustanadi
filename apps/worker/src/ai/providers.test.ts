@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { getProvider, getProviderChain } from './providers';
+
+describe('AI provider registry', () => {
+  it('registers DeepSeek as a real, configurable provider', () => {
+    const provider = getProvider('deepseek');
+    expect(provider.code).toBe('deepseek');
+    expect(provider.simulated).toBe(false);
+    expect(provider.configured).toBe(true);
+  });
+
+  it('never uses the development mock as an automatic fallback', () => {
+    const chain = getProviderChain('gemini');
+    expect(chain.length).toBeGreaterThan(0);
+    expect(chain.every((provider) => !provider.simulated)).toBe(true);
+    expect(chain.map((provider) => provider.code)).not.toContain('dev-mock');
+  });
+
+  it('keeps an explicit dev-mock request isolated', () => {
+    expect(getProviderChain('dev-mock').map((provider) => provider.code)).toEqual(['dev-mock']);
+  });
+});
