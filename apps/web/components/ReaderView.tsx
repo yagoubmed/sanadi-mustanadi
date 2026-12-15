@@ -414,6 +414,7 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
     const originalText = block.text ?? '';
     const text = source === 'original' ? originalText : (translation?.text ?? '—');
     const available = source === 'original' || Boolean(translation?.text);
+    const textDir = source === 'translated' ? (language === 'ar' ? 'rtl' : 'ltr') : 'auto';
     const attribution = source === 'translated' && translation?.text ? (
       <div className="mt-2 space-y-1 text-xs text-slate-500">
         <div className="flex items-center gap-1 font-medium text-brand-700">{creditFor(translation)}</div>
@@ -434,7 +435,7 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
 
     if (metadata.source === 'docx-textbox') {
       return wrapper(
-        <p className="whitespace-pre-wrap leading-7 break-words" style={{ overflowWrap: 'anywhere' }}>{text}</p>,
+        <p className="whitespace-pre-wrap leading-7 break-words" dir={textDir} style={{ overflowWrap: 'anywhere' }}>{text}</p>,
         'overflow-auto',
       );
     }
@@ -442,7 +443,7 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
     if (block.type === 'TABLE') {
       const rows = source === 'original' ? tableRows(originalText, metadata) : tableRows(text, {});
       return wrapper(
-        <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="overflow-x-auto">
+        <div dir={textDir} className="overflow-x-auto">
           <div className="mb-2 text-xs font-bold uppercase tracking-wide text-brand-600">{tr('tableStructure')}</div>
           <table className="w-full border-collapse border border-slate-300 text-start">
             <tbody>
@@ -450,8 +451,8 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
                 <tr key={rowIndex}>
                   {row.map((cell, cellIndex) => (
                     rowIndex === 0
-                      ? <th key={cellIndex} className="border border-slate-300 bg-slate-50 p-2 text-start align-top font-semibold">{cell}</th>
-                      : <td key={cellIndex} className="border border-slate-300 p-2 align-top">{cell}</td>
+                      ? <th key={cellIndex} className="border border-slate-300 bg-slate-50 p-2 text-start align-top font-semibold" dir={textDir}>{cell}</th>
+                      : <td key={cellIndex} className="border border-slate-300 p-2 align-top" dir={textDir}>{cell}</td>
                   ))}
                 </tr>
               ))}
@@ -506,7 +507,7 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
         {['CHAPTER', 'HEADING', 'SUBHEADING', 'DOCUMENT_TITLE'].includes(block.type) && (
           <div className="mb-1 text-xs font-bold uppercase tracking-wide text-brand-600">{block.type}</div>
         )}
-        <p className="leading-8 whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere' }}>{text}</p>
+        <p className="leading-8 whitespace-pre-wrap break-words" dir={textDir} style={{ overflowWrap: 'anywhere' }}>{text}</p>
       </>,
     );
   };
@@ -564,6 +565,8 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
       const revealed = Boolean(revealedParallel[key]) || allParallelShown;
       const originalText = group.map((item) => item.text ?? '').filter(Boolean).join('\n\n');
       const translatedText = group.map((item) => translationByBlock.get(item.id)?.text ?? '').filter(Boolean).join('\n\n');
+      const originalDir = 'auto';
+      const translatedDir = language === 'ar' ? 'rtl' : 'ltr';
       return (
         <div
           key={`pair-${key}`}
@@ -587,10 +590,10 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
           </div>
           <div className="grid grid-cols-2 divide-x divide-slate-200">
             <div id={`block-${first.id}`} className={revealed ? 'p-3 pt-2' : 'px-3 pb-2'}>
-              {revealed && <p className="whitespace-pre-wrap text-xs leading-6 text-slate-700" dir="auto">{originalText || '—'}</p>}
+              {revealed && <p className="whitespace-pre-wrap text-xs leading-6 text-slate-700" dir={originalDir}>{originalText || '—'}</p>}
             </div>
             <div id={`block-${first.id}-translated`} className={revealed ? 'p-3 pt-2' : 'px-3 pb-2'}>
-              {revealed && <p className="whitespace-pre-wrap text-xs leading-6 text-navy-800" dir="auto">{translatedText || '—'}</p>}
+              {revealed && <p className="whitespace-pre-wrap text-xs leading-6 text-navy-800" dir={translatedDir}>{translatedText || '—'}</p>}
             </div>
           </div>
         </div>

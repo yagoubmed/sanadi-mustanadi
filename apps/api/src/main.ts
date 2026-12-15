@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import express from 'express';
 import { AppModule } from './app.module';
 import { env } from './common/env';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
@@ -56,6 +57,8 @@ async function bootstrap(): Promise<void> {
       },
     }),
   );
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
   app.use((req: any, res: any, next: () => void) => {
     const incoming = req.headers['x-correlation-id'];
     const correlationId = typeof incoming === 'string' && /^[a-zA-Z0-9_-]{8,120}$/.test(incoming)
