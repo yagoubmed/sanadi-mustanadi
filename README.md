@@ -136,6 +136,23 @@ powershell -ExecutionPolicy Bypass -File .\scripts\docker-cleanup.ps1
 
 This prunes only the build cache, stopped containers and dangling images; running services, volumes and uploaded files are untouched.
 
+## Security & Performance Improvements
+
+- **Rate Limiting** — `@nestjs/throttler` limits API requests to 30 per minute per IP (configurable via `APP_GUARD`).
+- **Structured Logging** — `PinoLogger` emits JSON logs in production, pretty-printed logs in dev, with `x-correlation-id` propagation.
+- **Content Security Policy (CSP)** — helmet CSP headers restrict scripts, styles, fonts, images and connect sources.
+- **JWT Secret Guard** — in `NODE_ENV=production`, the API refuses to start if `JWT_SECRET` is missing, default, or shorter than 32 chars.
+- **Redis Cache Layer** — `CacheService` caches repeated reads (library search, document metadata) with graceful degradation when Redis is unavailable.
+- **Redis Resilience** — `keepAlive`, `maxRetriesPerRequest: null`, `retryStrategy`, and `connectionTimeout` added to Redis connections.
+- **Two-Factor Authentication (2FA)** — TOTP-based 2FA with QR code setup via `/api/auth/2fa/*` endpoints (`speakeasy` + `qrcode`).
+- **Virus Scanning** — ClamAV integration via `VirusScanService` scans all uploaded files before storage (`CLAMAV_ENABLED=true`).
+- **Full-Text Search** — PostgreSQL `tsvector` + GIN index for fast library search (`searchVector` column on `Document`).
+- **OpenTelemetry Tracing** — Distributed tracing with OTLP exporter (`ENABLE_TELEMETRY=true`).
+- **GitHub Actions CI** — `.github/workflows/ci.yml` runs lint, typecheck, unit tests, security audit, and build on every push/PR.
+- **Database Backup** — `npm run backup:db` runs `pg_dump` with gzip compression to `./backups/`.
+- **Docker Optimization** — Multi-stage builds, non-root user (`sanadi`), healthcheck endpoint, reduced attack surface.
+- **Web UI** — Dark mode (`ThemeProvider`), `Skeleton` loading components, `SkipLink` accessibility, ARIA patterns.
+
 ## Documentation
 
 - `ARCHITECTURE.md` — system design, flows, ER diagram

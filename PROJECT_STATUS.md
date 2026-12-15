@@ -103,6 +103,24 @@ Last updated: 2026-12-10
 - The backup script is one-shot and configurable; scheduling it off-host and verifying a real remote destination still require a backup endpoint/credentials.
 - SMTP is now configured in the local `.env` (Gmail SMTP on 587 with STARTTLS). A real password-reset email was delivered and accepted by the provider; the temporary recipient account and its tokens were deleted immediately after the delivery test. The reset link in that test email is intentionally invalid.
 
+## Applied Security & Performance Improvements (2026-12-14)
+
+- [x] Rate Limiting — `@nestjs/throttler` added as global APP_GUARD (30 req/min per IP by default) in `apps/api/src/app.module.ts`.
+- [x] Structured Logging — `PinoLogger` (`apps/api/src/common/pino-logger.service.ts`) emits JSON logs in production, pretty logs in dev; `x-correlation-id` propagated on every HTTP request.
+- [x] Content Security Policy — helmet CSP directives added in `apps/api/src/main.ts` (defaultSrc self, restricted style/font/img/script/connect).
+- [x] JWT Secret Guard — `validateProductionSecrets()` in `main.ts` refuses to start in `NODE_ENV=production` if `JWT_SECRET` is missing, default, or < 32 chars.
+- [x] Redis Resilience — `keepAlive`, `maxRetriesPerRequest: null`, `retryStrategy`, and `connectionTimeout` added to `apps/api/src/common/redis-connection.ts`.
+- [x] Cache Layer — `CacheService` (`apps/api/src/common/cache.service.ts`) wraps Redis with get/set/del/delPattern, gracefully degrading when Redis is unavailable.
+- [x] GitHub Actions CI — `.github/workflows/ci.yml` runs lint, typecheck, unit tests, security audit, and build on every push/PR.
+- [x] Web UI — Dark mode `ThemeProvider`, `Skeleton`/`SkeletonText` components, and `SkipLink` accessibility component added under `apps/web/src/components/`.
+- [x] Two-Factor Authentication (2FA) — TOTP-based 2FA with QR code setup via `/api/auth/2fa/*` endpoints (`speakeasy` + `qrcode`). New `twoFactorEnabled` and `twoFactorSecret` fields on `User` model.
+- [x] Virus Scanning — ClamAV integration via `VirusScanService` (`apps/api/src/common/virus-scan.service.ts`) scans all uploaded files before SILO storage. Integrates into `DocumentsService.upload`.
+- [x] Full-Text Search — PostgreSQL `tsvector` + GIN index for fast library search (`searchVector` column on `Document`). Migration `20261214000000_full_text_search`. Library service uses `$queryRaw` full-text search when `DATABASE_URL` is PostgreSQL.
+- [x] OpenTelemetry Tracing — Distributed tracing with OTLP exporter (`apps/api/src/common/telemetry.ts`). Enable with `ENABLE_TELEMETRY=true`.
+- [x] Database Backup — `scripts/db-backup.mjs` runs `pg_dump` with gzip compression. Available as `npm run backup:db`.
+- [x] Docker Optimization — Multi-stage builds, non-root user (`sanadi`), healthcheck endpoint (`/api/health`), reduced attack surface in `apps/api/Dockerfile`.
+- [x] Prometheus Metrics — Custom metrics (`http_requests_total`, `http_request_duration_seconds`, `translation_tasks_total`, `ai_calls_total`, `documents_uploaded_total`) exposed at `/api/metrics` via `prom-client`.
+
 ## Next implementation tasks
 
 1. Fund OpenAI or DeepSeek (or add another provider key) if provider diversity is wanted; Gemini is already verified for real translation.

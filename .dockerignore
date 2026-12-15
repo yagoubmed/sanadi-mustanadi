@@ -17,3 +17,7 @@ storage
 .idea
 .DS_Store
 sanadi-mustanadi/storage
+.backup
+backups
+*.md
+.github

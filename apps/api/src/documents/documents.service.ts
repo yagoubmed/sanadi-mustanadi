@@ -3,6 +3,7 @@ import { Injectable, BadRequestException, ConflictException, ForbiddenException,
 import { PrismaService } from '../common/prisma.service';
 import { StorageService } from '../common/storage.service';
 import { QueueService } from '../common/queue.service';
+import { VirusScanService } from '../common/virus-scan.service';
 import { DocumentAccessService } from '../common/document-access.service';
 import { AuditService } from '../common/audit.service';
 import { VisualReviewService, type VisualReviewInput } from './visual-review.service';
@@ -47,6 +48,7 @@ export class DocumentsService {
     private readonly access: DocumentAccessService,
     private readonly audit: AuditService,
     private readonly visualReview: VisualReviewService,
+    private readonly virusScan: VirusScanService,
   ) {}
 
   async upload(input: UploadInput) {
@@ -92,6 +94,9 @@ export class DocumentsService {
     if (duplicate) {
       throw new ConflictException(`This file was already uploaded as "${duplicate.title}" (${duplicate.id}). Delete it before uploading the same content again.`);
     }
+
+    // Scan the uploaded file for viruses before storing it
+    await this.virusScan.scanBuffer(file.buffer, file.originalname);
 
     const key = this.storage.buildKey('originals', file.originalname);
     await this.storage.putObject(key, file.buffer, file.mimetype || 'application/octet-stream');

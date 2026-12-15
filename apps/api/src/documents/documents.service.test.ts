@@ -54,6 +54,7 @@ function harness() {
   };
   const audit = { log: vi.fn().mockResolvedValue(undefined) };
   const visualReview = { sanitizeVisual: vi.fn((visual) => visual) };
+  const virusScan = { scanBuffer: vi.fn().mockResolvedValue(undefined) };
   const service = new DocumentsService(
     prisma as never,
     storage as never,
@@ -61,8 +62,9 @@ function harness() {
     access as never,
     audit as never,
     visualReview as never,
+    virusScan as never,
   );
-  return { service, prisma, storage, queues, access, audit };
+  return { service, prisma, storage, queues, access, audit, virusScan };
 }
 
 describe('document actions', () => {
@@ -148,6 +150,7 @@ describe('document actions', () => {
       access as never,
       audit as never,
       { sanitizeVisual: vi.fn() } as never,
+      { scanBuffer: vi.fn().mockResolvedValue(undefined) } as never,
     );
     const file = {
       originalname: 'probe.txt',
@@ -190,6 +193,7 @@ describe('document actions', () => {
       { assert: vi.fn(), can: vi.fn() } as never,
       { log: vi.fn() } as never,
       { sanitizeVisual: vi.fn() } as never,
+      { scanBuffer: vi.fn().mockResolvedValue(undefined) } as never,
     );
     const file = {
       originalname: 'probe.txt',
@@ -238,6 +242,7 @@ describe('document actions', () => {
       { assert: vi.fn(), can: vi.fn() } as never,
       { log: vi.fn().mockResolvedValue(undefined) } as never,
       { sanitizeVisual: vi.fn() } as never,
+      { scanBuffer: vi.fn().mockResolvedValue(undefined) } as never,
     );
     vi.spyOn(service, 'getById').mockResolvedValue({ id: 'doc-cover' } as never);
     const file = {

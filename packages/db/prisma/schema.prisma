@@ -58,6 +58,8 @@ model User {
   interfaceLang       String                   @default("ar")
   isActive            Boolean                  @default(true)
   emailVerified       Boolean                  @default(false)
+  twoFactorEnabled    Boolean                  @default(false)
+  twoFactorSecret     String?
   ownedDocuments      Document[]               @relation("DocumentOwner")
   manualTranslationRequests ManualTranslationRequest[] @relation("ManualTranslationRequester")
   documentPermissions DocumentPermission[]
@@ -225,6 +227,7 @@ model Document {
   errorMessage         String?
   detectedLanguageCode String?
   extractionMetadata   Json                 @default("{}")
+  searchVector         Json?
   versions             DocumentVersion[]
   blocks               ContentBlock[]
   visualElements       VisualElement[]

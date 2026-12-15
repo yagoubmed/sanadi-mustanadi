@@ -17,6 +17,7 @@
     "db:demo-credits": "node scripts/seed-demo-credits.mjs",
     "test:e2e": "node scripts/acceptance.mjs",
     "backup:s3": "node scripts/backup-s3.mjs",
+    "backup:db": "node scripts/db-backup.mjs",
     "backup:s3:loop": "node scripts/backup-loop.mjs",
     "setup": "npm install && npm run db:generate && npm run db:migrate && npm run db:seed"
   },

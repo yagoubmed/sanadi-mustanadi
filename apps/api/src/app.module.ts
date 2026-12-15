@@ -1,8 +1,14 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { JwtAuthGuard } from './common/jwt-auth.guard';
+import { CacheService } from './common/cache.service';
+import { MetricsModule } from './metrics/metrics.module';
+import { TwoFactorModule } from './two-factor/two-factor.module';
 import { PermissionGuard } from './common/permission.guard';
 import { AuthModule } from './auth/auth.module';
+import { env } from './common/env';
 import { DocumentsModule } from './documents/documents.module';
 import { TranslationModule } from './translation/translation.module';
 import { LibraryModule } from './library/library.module';
@@ -17,6 +23,17 @@ import { PublicationsModule } from './publications/publications.module';
 
 @Module({
   imports: [
+    JwtModule.register({
+      global: true,
+      secret: env.jwtSecret,
+      signOptions: { expiresIn: env.jwtExpiresIn as any },
+    }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 30, // 30 requests per minute per IP by default
+      },
+    ]),
     AuthModule,
     DocumentsModule,
     TranslationModule,
@@ -29,10 +46,14 @@ import { PublicationsModule } from './publications/publications.module';
     LatexModule,
     CreditsModule,
     PublicationsModule,
+    MetricsModule,
+    TwoFactorModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    CacheService,
   ],
 })
 export class AppModule {}

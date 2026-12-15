@@ -59,10 +59,12 @@ export class LibraryService {
       ...(user?.role === 'ADMIN' ? { visibility: undefined } : {}),
     };
 
-    // Each filter is ANDed independently. A text query must still be combined
-    // with the selected language/category instead of overwriting the text OR.
+    // Use PostgreSQL full-text search when a text query is provided,
+    // falling back to ILIKE filters for non-PostgreSQL databases.
+    const useFullText = Boolean(q) && process.env.DATABASE_URL?.includes('postgresql');
+
     const filters: Prisma.DocumentWhereInput[] = [];
-    if (q) {
+    if (q && !useFullText) {
       filters.push({
         OR: [
           { title: { contains: q, mode: 'insensitive' } },
@@ -83,8 +85,6 @@ export class LibraryService {
     if (query.category) filters.push({ category: { slug: query.category } });
     if (query.originalLanguage) filters.push({ originalLanguage: { code: query.originalLanguage } });
     if (query.translatedLanguage) {
-      // Selecting a language shows originals in that language as well as
-      // documents published with a translation into it.
       filters.push({
         OR: [
           { originalLanguage: { code: query.translatedLanguage } },
@@ -101,49 +101,171 @@ export class LibraryService {
       : query.sort === 'translated' ? { languages: { _count: 'desc' } }
       : { createdAt: 'desc' };
 
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.document.findMany({
-        where,
-        include: {
-          originalLanguage: true,
-          category: true,
-          owner: { select: { displayName: true } },
-          languages: { where: { isPublished: true }, include: { language: true } },
-          publications: {
-            where: { status: 'PUBLISHED' },
-            select: {
-              id: true,
-              languageId: true,
-              isOriginal: true,
-              access: true,
-              priceCents: true,
-              currency: true,
-              title: true,
-              language: { select: { code: true, nameAr: true, nameEn: true, nameFr: true } },
+    let items: any[];
+    let total: number;
+
+    if (useFullText && q) {
+      // Build WHERE clause for non-text filters
+      const nonTextFilters: string[] = [];
+      const filterParams: unknown[] = [];
+      let paramIndex = 1;
+
+      let categoryJoin = '';
+      if (query.category) {
+        categoryJoin = `INNER JOIN "DocumentCategory" dc ON d."categoryId" = dc.id AND dc.slug = $${paramIndex++}`;
+        filterParams.push(query.category);
+      }
+      if (query.originalLanguage) {
+        nonTextFilters.push(`d."originalLanguageId" = (SELECT id FROM "Language" WHERE code = $${paramIndex++} LIMIT 1)`);
+        filterParams.push(query.originalLanguage);
+      }
+
+      const orderBySql =
+        query.sort === 'rating' ? 'COALESCE((SELECT avg(r."overallScore") FROM "TranslationReview" r JOIN "TranslationVersion" tv ON r."translationVersionId" = tv.id JOIN "Translation" t ON tv."translationId" = t.id WHERE t."documentId" = d.id), 0) DESC'
+        : query.sort === 'downloads' ? '(SELECT count(*) FROM "DownloadHistory" dh WHERE dh."documentId" = d.id) DESC'
+        : query.sort === 'readers' ? '(SELECT count(*) FROM "ReadingHistory" rh WHERE rh."documentId" = d.id) DESC'
+        : query.sort === 'translated' ? '(SELECT count(*) FROM "DocumentLanguage" dl WHERE dl."documentId" = d.id AND dl."isPublished" = true) DESC'
+        : 'd."createdAt" DESC';
+
+      const qParamIndex = paramIndex++;
+      const limitParamIndex = paramIndex++;
+      const offsetParamIndex = paramIndex++;
+
+      const searchQuery = `
+        WITH filtered AS (
+          SELECT d.id
+          FROM "Document" d
+          ${categoryJoin}
+          WHERE d."visibility" = 'PUBLIC'
+            AND d."underCopyrightReview" = false
+            AND d.status = 'READY'
+            ${nonTextFilters.length ? 'AND ' + nonTextFilters.join(' AND ') : ''}
+            AND to_tsvector('english', coalesce(d.title, '') || ' ' || coalesce(d.subtitle, '') || ' ' || coalesce(d.description, ''))
+              @@ plainto_tsquery('english', $${qParamIndex}::text)
+        ),
+        ranked AS (
+          SELECT d.*, ts_rank_cd(
+            to_tsvector('english', coalesce(d.title, '') || ' ' || coalesce(d.subtitle, '') || ' ' || coalesce(d.description, '')),
+            plainto_tsquery('english', $${qParamIndex}::text)
+          ) AS rank
+          FROM "Document" d
+          WHERE d.id IN (SELECT id FROM filtered)
+        )
+        SELECT d.*, r.rank
+        FROM ranked r
+        INNER JOIN "Document" d ON d.id = r.id
+        ORDER BY r.rank DESC, ${orderBySql.split(' DESC')[0]} DESC, d."createdAt" DESC
+        LIMIT $${limitParamIndex}::int OFFSET $${offsetParamIndex}::int
+      `;
+
+      const countQuery = `
+        SELECT count(*) FROM (
+          SELECT d.id
+          FROM "Document" d
+          ${categoryJoin}
+          WHERE d."visibility" = 'PUBLIC'
+            AND d."underCopyrightReview" = false
+            AND d.status = 'READY'
+            ${nonTextFilters.length ? 'AND ' + nonTextFilters.join(' AND ') : ''}
+            AND to_tsvector('english', coalesce(d.title, '') || ' ' || coalesce(d.subtitle, '') || ' ' || coalesce(d.description, ''))
+              @@ plainto_tsquery('english', $${qParamIndex}::text)
+        ) ft
+      `;
+
+      const searchParams = [...filterParams, q, pageSize, (page - 1) * pageSize];
+      const countParams = [...filterParams, q];
+
+      items = await this.prisma.$queryRawUnsafe(searchQuery, ...searchParams);
+      const countResult = await this.prisma.$queryRawUnsafe(countQuery, ...countParams);
+      total = Number((countResult as any[])?.[0]?.count ?? 0);
+
+      // Fetch full document details with includes for the returned IDs
+      const docIds = items.map((item) => item.id);
+      if (docIds.length > 0) {
+        const fullDocs = await this.prisma.document.findMany({
+          where: { id: { in: docIds } },
+          include: {
+            originalLanguage: true,
+            category: true,
+            owner: { select: { displayName: true } },
+            languages: { where: { isPublished: true }, include: { language: true } },
+            publications: {
+              where: { status: 'PUBLISHED' },
+              select: {
+                id: true,
+                languageId: true,
+                isOriginal: true,
+                access: true,
+                priceCents: true,
+                currency: true,
+                title: true,
+                language: { select: { code: true, nameAr: true, nameEn: true, nameFr: true } },
+              },
             },
-          },
-          translations: {
-            where: { status: 'APPROVED' },
-            take: 3,
-            orderBy: { sourceBlock: { orderIndex: 'asc' } },
-            select: {
-              currentVersion: { select: { translatedText: true } },
-              sourceBlock: { select: { text: true } },
-              targetLanguage: { select: { code: true } },
+            translations: {
+              where: { status: 'APPROVED' },
+              take: 3,
+              orderBy: { sourceBlock: { orderIndex: 'asc' } },
+              select: {
+                currentVersion: { select: { translatedText: true } },
+                sourceBlock: { select: { text: true } },
+                targetLanguage: { select: { code: true } },
+              },
             },
+            _count: { select: { downloadHistory: true, readingHistory: true } },
           },
-          _count: { select: { downloadHistory: true, readingHistory: true } },
-        },
-        orderBy,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-      this.prisma.document.count({ where }),
-    ]);
+        });
+        // Reorder to match search rank order
+        const idOrder = docIds;
+        items = fullDocs.sort((a, b) => idOrder.indexOf(a.id) - idOrder.indexOf(b.id));
+      } else {
+        items = [];
+      }
+    } else {
+      [items, total] = await this.prisma.$transaction([
+        this.prisma.document.findMany({
+          where,
+          include: {
+            originalLanguage: true,
+            category: true,
+            owner: { select: { displayName: true } },
+            languages: { where: { isPublished: true }, include: { language: true } },
+            publications: {
+              where: { status: 'PUBLISHED' },
+              select: {
+                id: true,
+                languageId: true,
+                isOriginal: true,
+                access: true,
+                priceCents: true,
+                currency: true,
+                title: true,
+                language: { select: { code: true, nameAr: true, nameEn: true, nameFr: true } },
+              },
+            },
+            translations: {
+              where: { status: 'APPROVED' },
+              take: 3,
+              orderBy: { sourceBlock: { orderIndex: 'asc' } },
+              select: {
+                currentVersion: { select: { translatedText: true } },
+                sourceBlock: { select: { text: true } },
+                targetLanguage: { select: { code: true } },
+              },
+            },
+            _count: { select: { downloadHistory: true, readingHistory: true } },
+          },
+          orderBy,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+        this.prisma.document.count({ where }),
+      ]);
+    }
     const itemsWithPreview = await Promise.all(items.map(async (doc) => {
       const withCover = await this.withCoverUrl(doc);
       const preview = this.pairedPreview({
-        translations: (doc.translations ?? []).map((translation) => ({
+        translations: (doc.translations ?? []).map((translation: { currentVersion?: { translatedText: string | null } | null; sourceBlock?: { text: string | null } | null; targetLanguage: { code: string } }) => ({
           translatedText: translation.currentVersion?.translatedText ?? null,
           sourceText: translation.sourceBlock?.text ?? null,
           languageCode: translation.targetLanguage.code,
