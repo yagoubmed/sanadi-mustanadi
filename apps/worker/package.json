@@ -23,6 +23,7 @@
     "openai": "^5.0.0",
     "pdf-parse": "^1.1.1",
     "pdfkit": "^0.16.0",
+    "puppeteer": "^26.2.0",
     "tesseract.js": "^7.0.0",
     "turndown": "^7.2.0",
     "word-extractor": "^1.0.4"
