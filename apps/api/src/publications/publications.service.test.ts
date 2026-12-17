@@ -106,6 +106,8 @@ function createHarness() {
   } as any;
   const storage = {
     presignedGetUrl: vi.fn().mockResolvedValue('http://minio/pub1.pdf'),
+    putObject: vi.fn().mockResolvedValue(undefined),
+    buildKey: vi.fn((folder: string, name: string) => `${folder}/${name}`),
   };
   const access = {
     assert: vi.fn().mockResolvedValue({
@@ -373,6 +375,52 @@ describe('publishing editions', () => {
       expect.objectContaining({ format: 'pdf', bilingual: false, publication: { id: 'pub1', isOriginal: true } }),
       expect.stringContaining('publication-pub1-'),
     );
+  });
+
+  it('reuses the existing PDF when an original edition is republished', async () => {
+    harness.access.assert.mockResolvedValue({
+      id: 'doc1', title: 'Published Document', ownerId: owner.id, status: 'READY', visibility: 'PUBLIC',
+      allowOnlineRead: true, originalLanguageId: language.id, mimeType: 'application/pdf',
+      originalFilename: 'source.pdf', storageKey: 'uploads/source.pdf', fileSize: 1024, contentHash: 'hash',
+      underCopyrightReview: false,
+    });
+    harness.prisma.documentPublication.findUnique.mockResolvedValue(publication({ generatedFileId: 'file1' }));
+    harness.prisma.documentPublication.update.mockResolvedValue({ id: 'pub1' });
+
+    await harness.service.create('doc1', owner, { languageCode: 'en', access: 'FREE' });
+
+    expect(harness.queues.enqueue).not.toHaveBeenCalled();
+    expect(harness.prisma.generatedFile.create).not.toHaveBeenCalled();
+  });
+
+  it('publishes a manually uploaded translation replacement as-is without reprocessing', async () => {
+    const existing = publication({ isOriginal: false, generatedFileId: 'old-file' });
+    harness.prisma.documentPublication.findUnique.mockResolvedValue(existing);
+    harness.prisma.generatedFile.create.mockResolvedValue({ id: 'manual-file' });
+    harness.prisma.documentPublication.update.mockResolvedValue({
+      ...existing, generatedFileId: 'manual-file',
+    });
+    const file = {
+      originalname: 'reviewed.pdf',
+      mimetype: 'application/pdf',
+      size: 4096,
+      buffer: Buffer.from('reviewed bytes'),
+    };
+
+    await harness.service.replaceFile('pub1', owner, file);
+
+    expect(harness.storage.putObject).toHaveBeenCalledWith(
+      'publications/doc1/en/reviewed.pdf', file.buffer, 'application/pdf',
+    );
+    expect(harness.prisma.generatedFile.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        kind: 'PUBLICATION_MANUAL_UPLOAD',
+        storageKey: 'publications/doc1/en/reviewed.pdf',
+        fileSize: 4096,
+        checksum: expect.any(String),
+      }),
+    });
+    expect(harness.queues.enqueue).not.toHaveBeenCalled();
   });
 
   it('unpublishes an edition and removes its language from the published set', async () => {
