@@ -29,17 +29,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setResolvedTheme(resolved);
   }, [theme]);
 
-  const media = window.matchMedia('(prefers-color-scheme: dark)');
   useEffect(() => {
-    if (theme === 'system') {
-      const handler = () => {
-        const resolved = media.matches ? 'dark' : 'light';
-        window.document.documentElement.setAttribute('data-theme', resolved);
-        setResolvedTheme(resolved);
-      };
-      media.addEventListener('change', handler);
-      return () => media.removeEventListener('change', handler);
-    }
+    if (theme !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = () => {
+      const resolved = media.matches ? 'dark' : 'light';
+      window.document.documentElement.setAttribute('data-theme', resolved);
+      setResolvedTheme(resolved);
+    };
+    handler();
+    media.addEventListener('change', handler);
+    return () => media.removeEventListener('change', handler);
   }, [theme]);
 
   const setTheme = (next: Theme) => {

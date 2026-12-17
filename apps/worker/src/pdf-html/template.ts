@@ -4,6 +4,12 @@ export type PdfSegment = {
   translated: string | null;
   translatable: boolean;
   metadata: Record<string, unknown>;
+  /** Inline raster image for IMAGE blocks. EMF/WMF are not renderable by Chromium. */
+  image?: {
+    dataUri: string;
+    fileName?: string;
+    width?: number;
+  };
 };
 
 function esc(s: string): string {
@@ -43,18 +49,35 @@ export function buildPdfHtml(opts: {
   parts.push('table{border-collapse:collapse;width:100%;}');
   parts.push('td,th{border:1px solid #999;padding:4px 6px;vertical-align:top;font-size:10.5pt;}');
   parts.push('th{background:#f0f0f0;font-weight:600;}');
+  parts.push('.figure{page-break-inside:avoid;margin:10px 0;text-align:center;}');
   parts.push('.img{max-width:100%;height:auto;display:block;margin:8px auto;}');
   parts.push('.figcap{font-size:9pt;color:#555;text-align:center;margin-top:4px;}');
   parts.push('</style></head><body>');
   parts.push('<h1>' + esc(opts.title || '') + '</h1>');
   for (const seg of opts.segments) {
-    if (seg.type === 'IMAGE') continue;
+    const meta = seg.metadata as Record<string, unknown>;
+    const breakBefore = meta?.pageBreakBefore === true;
+    if (seg.type === 'IMAGE') {
+      // Keep figures where the source placed them. Chromium cannot decode EMF/WMF,
+      // so only raster formats that were extracted as renderable visuals are embedded.
+      if (seg.image?.dataUri) {
+        const widthAttr = seg.image.width ? ' width="' + seg.image.width + '"' : '';
+        const caption = seg.image.fileName
+          ? '<div class="figcap">' + esc(seg.image.fileName) + '</div>'
+          : '';
+        parts.push(
+          '<div class="figure"' + (breakBefore ? ' style="page-break-before:always"' : '') + '>'
+          + '<img class="img"' + widthAttr + ' src="' + seg.image.dataUri + '" alt="' + esc(seg.image.fileName ?? 'image') + '"/>'
+          + caption + '</div>',
+        );
+      }
+      continue;
+    }
     const text = seg.translated ?? '';
     if (!text || !text.trim()) continue;
     if (opts.bilingual && seg.source && seg.source.trim()) {
       parts.push('<div class="src">' + esc(seg.source) + '</div>');
     }
-    const meta = seg.metadata as Record<string, unknown>;
     const framed = meta?.source === 'docx-textbox';
     const open = framed ? '<div class="frame">' : '';
     const close = framed ? '</div>' : '';

@@ -100,17 +100,58 @@ function isRtlLanguage(languageCode: string): boolean {
   return ['ar', 'he', 'fa', 'ur'].includes(languageCode.toLowerCase().split('-')[0] ?? '');
 }
 
+/** Chromium only decodes web image formats; EMF/WMF visuals stay unsupported. */
+function pdfImageMime(image: ExportImage): string | null {
+  const declared = image.mimeType.toLowerCase();
+  if (declared.startsWith('image/') && !declared.includes('emf') && !declared.includes('wmf')) {
+    return declared;
+  }
+  const bytes = image.data;
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes.subarray(0, 3).toString('ascii') === 'GIF') return 'image/gif';
+  if (bytes.subarray(0, 2).toString('ascii') === 'BM') return 'image/bmp';
+  if (bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  if (bytes.subarray(0, 4).toString('ascii').startsWith('<svg')) return 'image/svg+xml';
+  return null;
+}
 
+/** Point sizes from Word are converted to CSS pixels; CSS caps them at the page width. */
+function pdfImageCssWidth(image: ExportImage): number {
+  if (image.widthPt && image.widthPt > 0) return Math.round(image.widthPt * (96 / 72));
+  if (image.heightPt && image.heightPt > 0) return Math.round(image.heightPt * 1.5 * (96 / 72));
+  return 400;
+}
 
 export async function buildPdf(
   languageCode: string,
   segments: Segment[],
   bilingual: boolean,
 ): Promise<Buffer> {
+  const pdfSegments: PdfSegment[] = segments.map((segment) => {
+    const pdfSegment: PdfSegment = {
+      type: segment.type,
+      source: segment.source,
+      translated: segment.translated,
+      translatable: segment.translatable,
+      metadata: segment.metadata,
+    };
+    if (segment.image) {
+      const mime = pdfImageMime(segment.image);
+      if (mime) {
+        pdfSegment.image = {
+          dataUri: `data:${mime};base64,${segment.image.data.toString('base64')}`,
+          fileName: segment.image.fileName,
+          width: pdfImageCssWidth(segment.image),
+        };
+      }
+    }
+    return pdfSegment;
+  });
   const html = buildPdfHtml({
     title: '',
     languageCode,
-    segments: segments as unknown as PdfSegment[],
+    segments: pdfSegments,
     bilingual,
   });
   const browser = await puppeteer.launch({

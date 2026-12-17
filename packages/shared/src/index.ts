@@ -24,8 +24,9 @@ export const MAX_LATEX_SOURCE_BYTES = 1024 * 1024;
 /**
  * Cached exports embed the renderer version in their storage key. Bumping it
  * makes the API ignore older files and request a fresh render.
+ * render-v4 embeds source figures in PDF exports (render-v3 dropped all images).
  */
-export const EXPORT_RENDERER_VERSION = 'render-v3';
+export const EXPORT_RENDERER_VERSION = 'render-v4';
 /** TeX exports became ZIP bundles (main.tex + images/) in render-v4. */
 export const LATEX_RENDERER_VERSION = 'render-v4';
 

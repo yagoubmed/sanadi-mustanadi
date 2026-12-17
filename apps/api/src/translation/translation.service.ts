@@ -459,7 +459,7 @@ export class TranslationService {
         });
         saved.push({ translationId, firstApproval });
       }
-    });
+    }, { timeout: 120000, maxWait: 10000 });
 
     for (const item of saved) {
       const translation = await this.prisma.translation.findUnique({
