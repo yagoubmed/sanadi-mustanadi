@@ -17,11 +17,14 @@ RUN npm run build -w @sanadi/db && npm run build -w @sanadi/worker
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
-# poppler-utils rasterizes scanned PDF pages; antiword/catdoc read legacy binary
-# Word files; TeX Live/XeLaTeX compiles LaTeX workspace sources; Chromium deps for Puppeteer.
+# poppler-utils rasterizes scanned PDF pages; LibreOffice Writer converts the
+# owner's original Word/ODF file straight to a faithful PDF; antiword/catdoc read
+# legacy binary Word files; TeX Live/XeLaTeX compiles LaTeX workspace sources;
+# Chromium deps for Puppeteer.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       poppler-utils \
+      libreoffice-writer \
       antiword \
       catdoc \
       fontconfig \

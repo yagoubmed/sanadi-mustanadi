@@ -33,6 +33,11 @@ export const LATEX_RENDERER_VERSION = 'render-v4';
 export function exportRendererVersion(format: string): string {
   return format === 'tex' ? LATEX_RENDERER_VERSION : EXPORT_RENDERER_VERSION;
 }
+/**
+ * An original edition is converted from the exact file the owner uploaded,
+ * not rebuilt from extracted blocks. Bumping this invalidates older snapshots.
+ */
+export const ORIGINAL_PDF_CONVERSION_VERSION = 'libreoffice-v1';
 
 export const TRANSLATION_STYLES = ['academic', 'scientific', 'technical', 'literary', 'professional', 'general'] as const;
 export const TRANSLATION_QUALITY = ['draft', 'standard', 'high'] as const;

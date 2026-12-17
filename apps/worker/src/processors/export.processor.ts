@@ -2,7 +2,12 @@ import { Job } from 'bullmq';
 import { PrismaClient } from '@prisma/client';
 import AdmZip from 'adm-zip';
 import { createHash } from 'node:crypto';
-import { exportRendererVersion } from '@sanadi/shared';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { exportRendererVersion, ORIGINAL_PDF_CONVERSION_VERSION } from '@sanadi/shared';
 import puppeteer from 'puppeteer';
 import {
   Document as DocxDocument, Packer, Paragraph, TextRun, Table, TableCell, TableRow,
@@ -22,6 +27,53 @@ import {
 } from './export-format';
 
 const prisma = new PrismaClient();
+const execFileAsync = promisify(execFile);
+
+/** Formats LibreOffice Writer can open without touching the stored original. */
+const LIBREOFFICE_EXTENSIONS = new Set(['.doc', '.docx', '.docm', '.dotx', '.odt', '.rtf']);
+
+/**
+ * Convert the exact file the owner uploaded into a PDF. The source object is
+ * only read; no extraction, repair or translation is applied to it.
+ */
+async function convertOriginalToPdf(document: { storageKey: string; originalFilename: string }): Promise<Buffer | null> {
+  const ext = extname(document.originalFilename).toLowerCase();
+  if (!LIBREOFFICE_EXTENSIONS.has(ext)) return null;
+  const source = await getObject(document.storageKey);
+  const dir = await mkdtemp(join(tmpdir(), 'sanadi-original-'));
+  try {
+    const inputPath = join(dir, 'original' + ext);
+    await writeFile(inputPath, source);
+    // Each conversion needs its own LibreOffice profile: export jobs run
+    // concurrently and a shared profile makes soffice exit with code 1.
+    const profile = '-env:UserInstallation=file://' + join(dir, 'lo-profile');
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await execFileAsync('soffice', [
+          profile,
+          '--headless',
+          '--convert-to', 'pdf',
+          '--outdir', dir,
+          inputPath,
+        ], { timeout: 300000, maxBuffer: 8 * 1024 * 1024 });
+        lastError = undefined;
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (lastError) throw lastError;
+    const outputPath = join(dir, 'original.pdf');
+    const pdf = await readFile(outputPath);
+    if (!pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+      throw new Error('LibreOffice did not produce a PDF');
+    }
+    return pdf;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 interface ExportImage {
   data: Buffer;
@@ -382,6 +434,41 @@ export async function processExport(job: Job<ExportJobData>): Promise<{ fileId: 
       }
       if (target.isOriginal !== publication.isOriginal) {
         throw new Error('Publication edition flag does not match the stored publication');
+      }
+    }
+
+    // An original edition must look like the file the owner uploaded. Convert
+    // that file itself instead of rebuilding the document from extracted blocks.
+    if (publication?.isOriginal && format === 'pdf') {
+      // A failed conversion must fail the job, never silently fall back to the
+      // block renderer: that is exactly the form mismatch being fixed.
+      const converted = await convertOriginalToPdf(document);
+      if (converted) {
+        const filename = `${documentId}-${languageCode}-original-${ORIGINAL_PDF_CONVERSION_VERSION}.pdf`;
+        const storageKey = buildGeneratedKey(documentId, filename);
+        await putObject(storageKey, converted, 'application/pdf');
+        const file = await prisma.generatedFile.create({
+          data: {
+            documentId,
+            languageId: language.id,
+            format: 'pdf',
+            kind: 'PUBLICATION_ORIGINAL_CONVERSION',
+            storageKey,
+            fileSize: converted.length,
+            checksum: createHash('sha256').update(converted).digest('hex'),
+          },
+        });
+        await prisma.documentPublication.update({
+          where: { id: publication.id },
+          data: {
+            status: 'PUBLISHED',
+            generatedFileId: file.id,
+            publishedAt: new Date(),
+            errorMessage: null,
+          },
+        });
+        await job.updateProgress(100);
+        return { fileId: file.id };
       }
     }
 

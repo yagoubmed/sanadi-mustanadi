@@ -351,6 +351,7 @@ export class PublicationsService {
 
     const existing = await this.prisma.documentPublication.findUnique({
       where: { documentId_languageId: { documentId, languageId: language.id } },
+      include: { generatedFile: true },
     });
     const shared = {
       isOriginal,
@@ -363,9 +364,14 @@ export class PublicationsService {
       errorMessage: null,
     } as const;
 
-    // A PDF snapshot already exists (generated earlier or the original upload is
-    // itself a PDF): republishing only changes visibility and sale terms.
-    if (existing?.generatedFileId) {
+    // Reuse a snapshot only when it already matches the source: the original
+    // upload is itself a PDF, or it was converted directly from that upload.
+    // Older snapshots rebuilt from extracted blocks must be regenerated.
+    const originalNeedsFreshConversion = isOriginal
+      && doc.mimeType !== 'application/pdf'
+      && !/\.pdf$/i.test(doc.originalFilename)
+      && existing?.generatedFile?.kind !== 'PUBLICATION_ORIGINAL_CONVERSION';
+    if (existing?.generatedFileId && !originalNeedsFreshConversion) {
       const publication = await this.prisma.documentPublication.update({
         where: { id: existing.id },
         data: { ...shared, status: 'PUBLISHED', publishedAt: existing.publishedAt ?? new Date() },
