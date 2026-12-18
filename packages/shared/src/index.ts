@@ -38,6 +38,11 @@ export function exportRendererVersion(format: string): string {
  * not rebuilt from extracted blocks. Bumping this invalidates older snapshots.
  */
 export const ORIGINAL_PDF_CONVERSION_VERSION = 'libreoffice-v1';
+/**
+ * Translated editions are produced by patching the owner's Word file with the
+ * approved translations and converting that patched copy with LibreOffice.
+ */
+export const TRANSLATED_PDF_CONVERSION_VERSION = 'libreoffice-translation-v1';
 
 export const TRANSLATION_STYLES = ['academic', 'scientific', 'technical', 'literary', 'professional', 'general'] as const;
 export const TRANSLATION_QUALITY = ['draft', 'standard', 'high'] as const;

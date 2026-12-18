@@ -365,13 +365,17 @@ export class PublicationsService {
     } as const;
 
     // Reuse a snapshot only when it already matches the source: the original
-    // upload is itself a PDF, or it was converted directly from that upload.
-    // Older snapshots rebuilt from extracted blocks must be regenerated.
-    const originalNeedsFreshConversion = isOriginal
-      && doc.mimeType !== 'application/pdf'
+    // upload is itself a PDF, or it was converted/patched directly from that
+    // upload. Older snapshots rebuilt from extracted blocks must be regenerated.
+    // A manual replacement is always kept byte-for-byte as the owner supplied it.
+    const wordOriginal = doc.mimeType !== 'application/pdf'
       && !/\.pdf$/i.test(doc.originalFilename)
-      && existing?.generatedFile?.kind !== 'PUBLICATION_ORIGINAL_CONVERSION';
-    if (existing?.generatedFileId && !originalNeedsFreshConversion) {
+      && /\.(docx|docm|dotx|odt|rtf)$/i.test(doc.originalFilename);
+    const manualUpload = existing?.generatedFile?.kind === 'PUBLICATION_MANUAL_UPLOAD';
+    const needsFreshConversion = !manualUpload && wordOriginal && (isOriginal
+      ? existing?.generatedFile?.kind !== 'PUBLICATION_ORIGINAL_CONVERSION'
+      : existing?.generatedFile?.kind !== 'PUBLICATION_TRANSLATED_CONVERSION');
+    if (existing?.generatedFileId && !needsFreshConversion) {
       const publication = await this.prisma.documentPublication.update({
         where: { id: existing.id },
         data: { ...shared, status: 'PUBLISHED', publishedAt: existing.publishedAt ?? new Date() },

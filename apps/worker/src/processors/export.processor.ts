@@ -7,13 +7,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { exportRendererVersion, ORIGINAL_PDF_CONVERSION_VERSION } from '@sanadi/shared';
+import { exportRendererVersion, ORIGINAL_PDF_CONVERSION_VERSION, TRANSLATED_PDF_CONVERSION_VERSION } from '@sanadi/shared';
 import puppeteer from 'puppeteer';
 import {
   Document as DocxDocument, Packer, Paragraph, TextRun, Table, TableCell, TableRow,
   HeadingLevel, AlignmentType, WidthType, BorderStyle, ImageRun, PageBreak, PageOrientation,
 } from 'docx';
 import { getObject, putObject, buildGeneratedKey } from '../storage';
+import { translateDocxInPlace } from '../documents/docx-translate';
 import { buildPdfHtml, type PdfSegment } from '../pdf-html/template';
 import {
   buildLatexExport,
@@ -32,14 +33,8 @@ const execFileAsync = promisify(execFile);
 /** Formats LibreOffice Writer can open without touching the stored original. */
 const LIBREOFFICE_EXTENSIONS = new Set(['.doc', '.docx', '.docm', '.dotx', '.odt', '.rtf']);
 
-/**
- * Convert the exact file the owner uploaded into a PDF. The source object is
- * only read; no extraction, repair or translation is applied to it.
- */
-async function convertOriginalToPdf(document: { storageKey: string; originalFilename: string }): Promise<Buffer | null> {
-  const ext = extname(document.originalFilename).toLowerCase();
-  if (!LIBREOFFICE_EXTENSIONS.has(ext)) return null;
-  const source = await getObject(document.storageKey);
+/** Convert a Word/ODF document to PDF with an isolated LibreOffice profile. */
+async function libreofficeToPdf(source: Buffer, ext: string): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), 'sanadi-original-'));
   try {
     const inputPath = join(dir, 'original' + ext);
@@ -73,6 +68,57 @@ async function convertOriginalToPdf(document: { storageKey: string; originalFile
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Convert the exact file the owner uploaded into a PDF. The source object is
+ * only read; no extraction, repair or translation is applied to it.
+ */
+async function convertOriginalToPdf(document: { storageKey: string; originalFilename: string }): Promise<Buffer | null> {
+  const ext = extname(document.originalFilename).toLowerCase();
+  if (!LIBREOFFICE_EXTENSIONS.has(ext)) return null;
+  return libreofficeToPdf(await getObject(document.storageKey), ext);
+}
+
+/**
+ * Patch the owner's original Word file with the approved translations, then
+ * convert that patched copy. Layout, fonts, page breaks and every embedded
+ * figure (including EMF/WDP) come from the original file, not the HTML renderer.
+ */
+async function convertTranslatedOriginalToPdf(
+  document: { storageKey: string; originalFilename: string },
+  documentId: string,
+  versionId: string,
+  languageId: string,
+): Promise<Buffer | null> {
+  if (extname(document.originalFilename).toLowerCase() !== '.docx') return null;
+  const [blocks, translations] = await Promise.all([
+    prisma.contentBlock.findMany({
+      where: { documentVersionId: versionId },
+      select: { id: true, text: true, metadata: true },
+    }),
+    prisma.translation.findMany({
+      where: { documentId, targetLanguageId: languageId, status: 'APPROVED' },
+      select: { sourceBlockId: true, currentVersion: { select: { translatedText: true } } },
+    }),
+  ]);
+  if (!translations.length) return null;
+  const blockById = new Map(blocks.map((block) => [block.id, block]));
+  const patches = translations
+    .filter((translation) => translation.currentVersion?.translatedText?.trim())
+    .map((translation) => {
+      const block = blockById.get(translation.sourceBlockId);
+      return {
+        blockId: translation.sourceBlockId,
+        sourceText: block?.text ?? '',
+        translatedText: translation.currentVersion!.translatedText,
+        metadata: (block?.metadata ?? {}) as Record<string, unknown>,
+      };
+    })
+    .filter((patch) => patch.sourceText.trim());
+  const patched = translateDocxInPlace(await getObject(document.storageKey), patches);
+  if (!patched) return null;
+  return libreofficeToPdf(patched, '.docx');
 }
 
 interface ExportImage {
@@ -460,6 +506,39 @@ export async function processExport(job: Job<ExportJobData>): Promise<{ fileId: 
         });
         await prisma.documentPublication.update({
           where: { id: publication.id },
+          data: {
+            status: 'PUBLISHED',
+            generatedFileId: file.id,
+            publishedAt: new Date(),
+            errorMessage: null,
+          },
+        });
+        await job.updateProgress(100);
+        return { fileId: file.id };
+      }
+    }
+
+    // A translated edition of a Word original keeps that file's layout and all
+    // of its figures: patch the approved text into a copy and convert the copy.
+    if (publication && !publication.isOriginal && format === 'pdf') {
+      const converted = await convertTranslatedOriginalToPdf(document, documentId, version.id, language.id);
+      if (converted) {
+        const filename = `${documentId}-${languageCode}-translated-${TRANSLATED_PDF_CONVERSION_VERSION}.pdf`;
+        const storageKey = buildGeneratedKey(documentId, filename);
+        await putObject(storageKey, converted, 'application/pdf');
+        const file = await prisma.generatedFile.create({
+          data: {
+            documentId,
+            languageId: language.id,
+            format: 'pdf',
+            kind: 'PUBLICATION_TRANSLATED_CONVERSION',
+            storageKey,
+            fileSize: converted.length,
+            checksum: createHash('sha256').update(converted).digest('hex'),
+          },
+        });
+        await prisma.documentPublication.update({
+          where: { id: publication!.id },
           data: {
             status: 'PUBLISHED',
             generatedFileId: file.id,
