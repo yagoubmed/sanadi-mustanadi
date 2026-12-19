@@ -4,6 +4,26 @@ const args = new Set(process.argv.slice(2));
 const verify = !args.has('--no-verify');
 const allowSameBucket = args.has('--allow-same-bucket');
 
+function validateProductionStorageConfig() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const required = ['S3_ENDPOINT', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_BUCKET', 'S3_REGION'];
+  const missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length) throw new Error(`Missing production storage configuration: ${missing.join(', ')}`);
+  const endpoint = new URL(process.env.S3_ENDPOINT);
+  if (!['http:', 'https:'].includes(endpoint.protocol) || !endpoint.hostname) {
+    throw new Error('S3_ENDPOINT must be a valid HTTP(S) URL in production');
+  }
+  if (process.env.S3_ACCESS_KEY.length < 8 || process.env.S3_ACCESS_KEY.toLowerCase() === 'sanadi') {
+    throw new Error('S3_ACCESS_KEY must not use the development default in production');
+  }
+  if (process.env.S3_SECRET_KEY.length < 16
+    || ['sanadi12345', 'minioadmin', 'password'].includes(process.env.S3_SECRET_KEY.toLowerCase())) {
+    throw new Error('S3_SECRET_KEY must not use a weak or development default in production');
+  }
+}
+
+validateProductionStorageConfig();
+
 function endpointConfig(prefix, fallbackEndpoint) {
   const endpoint = process.env[`${prefix}_ENDPOINT`] ?? fallbackEndpoint ?? 'http://localhost:9000';
   const url = new URL(endpoint);

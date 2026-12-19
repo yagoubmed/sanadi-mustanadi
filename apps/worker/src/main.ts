@@ -4,13 +4,15 @@ import { Queue, Worker } from 'bullmq';
 import { Logger } from './logger';
 import { env } from './env';
 import { redisConnection } from './redis-connection';
-import { JOB, QUEUES } from '@sanadi/shared';
+import { DEFAULT_JOB_OPTIONS, JOB, QUEUES } from '@sanadi/shared';
 import { processExtraction } from './processors/extract.processor';
 import { processTranslation } from './processors/translate.processor';
 import { processExport } from './processors/export.processor';
 import { processLatexCompile } from './processors/latex.processor';
 import { getSharedOcrWorker, shutdownOcrWorker } from './documents/ocr';
+import { assertProductionConfig } from '@sanadi/shared';
 
+assertProductionConfig(process.env);
 const connection = redisConnection();
 
 const workers = [
@@ -73,7 +75,7 @@ async function recoverStuckExtractions(): Promise<void> {
         extension,
         correlationId: randomUUID(),
         userId: document.ownerId,
-      });
+      }, DEFAULT_JOB_OPTIONS);
       Logger.log('Re-enqueued stuck extraction', { documentId: document.id });
     }
   } catch (error) {

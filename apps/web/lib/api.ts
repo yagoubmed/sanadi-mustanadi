@@ -36,12 +36,16 @@ export function clearToken(): void {
   window.dispatchEvent(new Event(AUTH_TOKEN_EVENT));
 }
 
+function shouldAttachToken(path: string): boolean {
+  return !/^\/auth\/(?:login(?:\/2fa)?|register|forgot-password|reset-password)(?:\?|$)/.test(path);
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(token && shouldAttachToken(path) ? { Authorization: `Bearer ${token}` } : {}),
   };
   let response: Response;
   try {

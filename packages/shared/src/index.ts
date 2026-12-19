@@ -1,4 +1,10 @@
 import { z } from 'zod';
+export {
+  assertProductionConfig,
+  assertProductionS3Config,
+  productionConfigErrors,
+  productionS3ConfigErrors,
+} from './production-config';
 
 export const INTERFACE_LANGUAGES = ['ar', 'en', 'fr'] as const;
 export type InterfaceLanguage = (typeof INTERFACE_LANGUAGES)[number];
@@ -256,6 +262,13 @@ export const QUEUES = {
   TRANSLATE: 'document-translation',
   EXPORT: 'document-export',
   LATEX: 'document-latex',
+} as const;
+
+export const DEFAULT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 3000 },
+  removeOnComplete: 300,
+  removeOnFail: 500,
 } as const;
 
 export const JOB = {

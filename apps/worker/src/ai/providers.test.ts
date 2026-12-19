@@ -1,5 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getProvider, getProviderChain } from './providers';
+
+vi.mock('../env', () => ({
+  env: {
+    openaiKey: 'test-openai-key',
+    openaiModel: 'test-openai-model',
+    deepseekKey: 'test-deepseek-key',
+    deepseekModel: 'test-deepseek-model',
+    deepseekBaseUrl: 'https://api.example.test',
+    anthropicKey: 'test-anthropic-key',
+    anthropicModel: 'test-anthropic-model',
+    geminiKey: 'test-gemini-key',
+    geminiModel: 'test-gemini-model',
+    geminiFallbackModels: [],
+    providerFallback: [],
+  },
+}));
 
 describe('AI provider registry', () => {
   it('registers DeepSeek as a real, configurable provider', () => {
