@@ -8,6 +8,7 @@ import {
   buildTranslationCredit, embedText, isSimulatedTranslation, normalizeText, textHash, vectorLiteral,
 } from '@sanadi/shared';
 import type { ReviewedVisualContext, TranslationResult } from '../ai/provider';
+import { hasRetriesRemaining, requireCompleteTranslationOutput } from './translation-output';
 
 const prisma = new PrismaClient();
 
@@ -263,10 +264,14 @@ export async function processTranslation(job: Job<TranslationJobData>): Promise<
     if (!result) throw new Error(`All translation providers failed: ${errors.join(' | ')}`);
     warnings.push(...result.warnings);
 
-    for (const unit of chunk) {
-      const translated = cleanLatex(result.translations.find((t) => t.blockId === unit.blockId)?.text ?? '');
+    const completedTranslations = requireCompleteTranslationOutput(
+      chunk.map((unit) => unit.blockId),
+      result.translations,
+    );
+    for (const output of completedTranslations) {
+      const translated = cleanLatex(output.text);
       if (translated.trim()) {
-        reuseResults.set(unit.blockId, {
+        reuseResults.set(output.blockId, {
           text: translated,
           provider: result.provider,
           model: result.model,
@@ -366,19 +371,26 @@ export async function processTranslation(job: Job<TranslationJobData>): Promise<
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     Logger.error('Translation job failed', error, logContext);
+    const retryPending = hasRetriesRemaining(job.attemptsMade, job.opts.attempts);
     await prisma.translationTask.update({
       where: { id: task.id },
-      data: { status: 'FAILED', errorMessage: message.slice(0, 4000), completedAt: new Date() },
-    });
-    await prisma.notification.create({
       data: {
-        userId: task.requestedById,
-        type: 'TRANSLATION_FAILED',
-        title: 'Translation failed',
-        body: `${task.targetLanguage.nameEn}: ${message.slice(0, 500)}`,
-        data: { documentId: task.documentId, taskId: task.id } as never,
+        status: retryPending ? 'QUEUED' : 'FAILED',
+        errorMessage: retryPending ? null : message.slice(0, 4000),
+        completedAt: retryPending ? null : new Date(),
       },
     });
+    if (!retryPending) {
+      await prisma.notification.create({
+        data: {
+          userId: task.requestedById,
+          type: 'TRANSLATION_FAILED',
+          title: 'Translation failed',
+          body: `${task.targetLanguage.nameEn}: ${message.slice(0, 500)}`,
+          data: { documentId: task.documentId, taskId: task.id } as never,
+        },
+      });
+    }
     throw error;
   }
 }

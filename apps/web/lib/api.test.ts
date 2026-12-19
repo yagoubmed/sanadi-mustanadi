@@ -89,4 +89,32 @@ describe('API base selection', () => {
     await expect(api('/auth/login')).rejects.toMatchObject({ status: 0 });
     await expect(api('/auth/login')).rejects.toBeInstanceOf(ApiError);
   });
+
+  it('does not send an expired session token to public login and 2FA challenge endpoints', async () => {
+    vi.stubGlobal('window', {
+      localStorage: { getItem: vi.fn().mockReturnValue('expired-session') },
+    });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, text: async () => '{}' });
+    vi.stubGlobal('fetch', fetchMock);
+    const { api } = await import('./api');
+
+    await api('/auth/login', { method: 'POST', body: '{}' });
+    await api('/auth/login/2fa', { method: 'POST', body: '{}' });
+
+    expect(fetchMock.mock.calls[0]?.[1].headers).not.toHaveProperty('Authorization');
+    expect(fetchMock.mock.calls[1]?.[1].headers).not.toHaveProperty('Authorization');
+  });
+
+  it('keeps sending session tokens to protected API endpoints', async () => {
+    vi.stubGlobal('window', {
+      localStorage: { getItem: vi.fn().mockReturnValue('active-session') },
+    });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, text: async () => '{}' });
+    vi.stubGlobal('fetch', fetchMock);
+    const { api } = await import('./api');
+
+    await api('/documents/doc1');
+
+    expect(fetchMock.mock.calls[0]?.[1].headers).toHaveProperty('Authorization', 'Bearer active-session');
+  });
 });

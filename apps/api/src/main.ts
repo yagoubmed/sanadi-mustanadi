@@ -9,28 +9,12 @@ import { AppModule } from './app.module';
 import { env } from './common/env';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { initTelemetry } from './common/telemetry';
+import { assertProductionConfig } from '@sanadi/shared';
 
 // initTelemetry(); // Disabled for local testing
 
-function validateProductionSecrets(): void {
-  if (process.env.NODE_ENV === 'production') {
-    const jwtSecret = process.env.JWT_SECRET ?? '';
-    if (
-      !jwtSecret ||
-      jwtSecret === 'change-this-to-a-long-random-secret-in-production' ||
-      jwtSecret === 'dev-only-secret-change-me' ||
-      jwtSecret.length < 32
-    ) {
-      console.error(
-        'FATAL: JWT_SECRET must be set to a strong random value (min 32 chars) in production. Current value is insecure.',
-      );
-      process.exit(1);
-    }
-  }
-}
-
 async function bootstrap(): Promise<void> {
-  validateProductionSecrets();
+  assertProductionConfig(process.env);
   const allowedOrigins = new Set(env.webOrigins);
   const app = await NestFactory.create(AppModule, {
     cors: {

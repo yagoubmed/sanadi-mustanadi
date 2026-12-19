@@ -9,6 +9,11 @@ import { AuthUser } from '../common/current-user.decorator';
 import { AuditService } from '../common/audit.service';
 import { MailerService } from '../common/mailer.service';
 import { env } from '../common/env';
+import { TwoFactorService } from '../two-factor/two-factor.service';
+
+export type LoginResult =
+  | { token: string; user: AuthUser }
+  | { requiresTwoFactor: true; challengeToken: string };
 
 @Injectable()
 export class AuthService {
@@ -19,6 +24,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
     private readonly mailer: MailerService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async register(input: {
@@ -48,7 +54,7 @@ export class AuthService {
     return { token: await this.sign(authUser), user: authUser };
   }
 
-  async login(input: { email: string; password: string }): Promise<{ token: string; user: AuthUser }> {
+  async login(input: { email: string; password: string }): Promise<LoginResult> {
     const email = input.email.toLowerCase().trim();
     const user = await this.prisma.user.findUnique({
       where: { email },
@@ -57,6 +63,39 @@ export class AuthService {
     if (!user || !user.isActive) throw new UnauthorizedException('Invalid credentials');
     const valid = await bcrypt.compare(input.password, user.passwordHash);
     if (!valid) throw new UnauthorizedException('Invalid credentials');
+    if (user.twoFactorEnabled) {
+      return {
+        requiresTwoFactor: true,
+        challengeToken: await this.jwt.signAsync(
+          { sub: user.id, purpose: 'two-factor-challenge' },
+          { expiresIn: '5m' },
+        ),
+      };
+    }
+    const authUser = this.toAuthUser(user.id, user.email, user.displayName, user.role.name);
+    return { token: await this.sign(authUser), user: authUser };
+  }
+
+  async completeTwoFactorLogin(challengeToken: string, token: string): Promise<{ token: string; user: AuthUser }> {
+    let payload: { sub?: string; purpose?: string };
+    try {
+      payload = await this.jwt.verifyAsync(challengeToken);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired two-factor challenge');
+    }
+    if (payload.purpose !== 'two-factor-challenge' || !payload.sub) {
+      throw new UnauthorizedException('Invalid or expired two-factor challenge');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      include: { role: true },
+    });
+    if (!user || !user.isActive || !user.twoFactorEnabled
+      || !(await this.twoFactor.verifyLoginCode(user.id, token))) {
+      throw new UnauthorizedException('Invalid or expired two-factor challenge');
+    }
+
     const authUser = this.toAuthUser(user.id, user.email, user.displayName, user.role.name);
     return { token: await this.sign(authUser), user: authUser };
   }

@@ -28,6 +28,7 @@ function createHarness(overrides: { approvedCount?: number; published?: boolean;
     translation: { count: vi.fn().mockResolvedValue(overrides.approvedCount ?? 3) },
     generatedFile: {
       findFirst: vi.fn().mockResolvedValue(overrides.existingFile ?? null),
+      findUnique: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: 'file1' }),
       update: vi.fn().mockResolvedValue({}),
     },
@@ -42,8 +43,9 @@ function createHarness(overrides: { approvedCount?: number; published?: boolean;
     enqueue: vi.fn().mockResolvedValue('job1'),
   };
   const audit = { log: vi.fn().mockResolvedValue(undefined) };
-  const service = new DownloadsService(prisma as never, {} as never, queues as never, access as never, audit as never);
-  return { service, prisma, access, queues };
+  const storage = { presignedGetUrl: vi.fn().mockResolvedValue('https://storage.example.test/signed-file') };
+  const service = new DownloadsService(prisma as never, storage as never, queues as never, access as never, audit as never);
+  return { service, prisma, access, queues, storage };
 }
 
 describe('download request validation', () => {
@@ -120,6 +122,38 @@ describe('download request validation', () => {
     harness.access.can.mockResolvedValue(false);
     await expect(harness.service.request('doc1', user, { kind: 'ORIGINAL', format: 'original' }))
       .rejects.toThrow('Downloading the original is not permitted');
+  });
+
+  it('creates signed storage downloads only after document and download permission checks', async () => {
+    const file = {
+      id: 'file1', documentId: 'doc1', languageId: null, format: 'pdf',
+      kind: 'ORIGINAL', storageKey: 'uploads/source.pdf',
+    };
+    harness.prisma.generatedFile.findUnique.mockResolvedValue(file);
+
+    await expect(harness.service.url('file1', user)).resolves.toMatchObject({
+      url: 'https://storage.example.test/signed-file',
+      filename: 'Test Document-original.pdf',
+    });
+    expect(harness.access.assert).toHaveBeenCalledWith(user, 'doc1', 'read');
+    expect(harness.access.can).toHaveBeenCalledWith(user, expect.anything(), 'downloadOriginal');
+    expect(harness.storage.presignedGetUrl).toHaveBeenCalledWith(
+      'uploads/source.pdf',
+      'Test Document-original.pdf',
+    );
+    expect(harness.prisma.downloadHistory.create).toHaveBeenCalled();
+  });
+
+  it('does not create a signed URL when the caller lacks document download permission', async () => {
+    harness.prisma.generatedFile.findUnique.mockResolvedValue({
+      id: 'file1', documentId: 'doc1', languageId: null, format: 'pdf',
+      kind: 'ORIGINAL', storageKey: 'uploads/source.pdf',
+    });
+    harness.access.can.mockResolvedValue(false);
+
+    await expect(harness.service.url('file1', user)).rejects.toThrow('Not permitted');
+    expect(harness.storage.presignedGetUrl).not.toHaveBeenCalled();
+    expect(harness.prisma.downloadHistory.create).not.toHaveBeenCalled();
   });
 
   it('reports the failure reason when an export job fails', async () => {

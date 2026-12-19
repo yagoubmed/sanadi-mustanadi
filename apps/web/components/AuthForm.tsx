@@ -11,6 +11,8 @@ export function AuthForm({ locale, mode }: { locale: Locale; mode: 'login' | 're
   const router = useRouter();
   const notify = useToast();
   const [form, setForm] = useState({ email: '', password: '', displayName: '' });
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const tr = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -19,12 +21,23 @@ export function AuthForm({ locale, mode }: { locale: Locale; mode: 'login' | 're
     event.preventDefault();
     setBusy(true); setError('');
     try {
-      const result = await api<{ token: string }>(`/auth/${mode}`, {
+      const completingTwoFactor = mode === 'login' && Boolean(twoFactorChallenge);
+      const result = await api<
+        | { token: string; user: unknown }
+        | { requiresTwoFactor: true; challengeToken: string }
+      >(completingTwoFactor ? '/auth/login/2fa' : `/auth/${mode}`, {
         method: 'POST',
-        body: JSON.stringify(mode === 'register'
-          ? { email: form.email, password: form.password, displayName: form.displayName, interfaceLang: locale }
-          : { email: form.email, password: form.password }),
+        body: JSON.stringify(completingTwoFactor
+          ? { challengeToken: twoFactorChallenge, token: twoFactorCode }
+          : mode === 'register'
+            ? { email: form.email, password: form.password, displayName: form.displayName, interfaceLang: locale }
+            : { email: form.email, password: form.password }),
       });
+      if ('requiresTwoFactor' in result) {
+        setTwoFactorChallenge(result.challengeToken);
+        setError('');
+        return;
+      }
       setToken(result.token);
       router.push(`/${locale}/dashboard`);
       router.refresh();
@@ -52,17 +65,36 @@ export function AuthForm({ locale, mode }: { locale: Locale; mode: 'login' | 're
               <input className="input" required value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
             </div>
           )}
-          <div>
-            <label className="label">Email</label>
-            <input className="input" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </div>
-          <div>
-            <label className="label">{locale === 'ar' ? 'كلمة المرور' : 'Password'}</label>
-            <input className="input" type="password" required minLength={mode === 'register' ? 10 : 1} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          </div>
+          {twoFactorChallenge ? (
+            <div>
+              <label className="label">{locale === 'ar' ? 'رمز المصادقة الثنائية' : 'Authenticator code'}</label>
+              <input
+                className="input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </div>
+          ) : (
+            <>
+              <div>
+                <label className="label">Email</label>
+                <input className="input" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">{locale === 'ar' ? 'كلمة المرور' : 'Password'}</label>
+                <input className="input" type="password" required minLength={mode === 'register' ? 10 : 1} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              </div>
+            </>
+          )}
           {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-          <button className="btn-primary w-full" disabled={busy}>{busy ? tr('loading') : mode === 'login' ? tr('login') : tr('register')}</button>
-          {mode === 'login' && (
+          <button className="btn-primary w-full" disabled={busy}>{busy ? tr('loading') : twoFactorChallenge ? (locale === 'ar' ? 'تحقق' : 'Verify') : mode === 'login' ? tr('login') : tr('register')}</button>
+          {mode === 'login' && !twoFactorChallenge && (
             <div className="text-center">
               <Link className="text-xs font-semibold text-brand-600 hover:underline" href={`/${locale}/forgot-password`}>{tr('forgotPassword')}</Link>
             </div>

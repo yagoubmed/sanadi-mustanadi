@@ -25,13 +25,15 @@ export class JwtAuthGuard implements CanActivate {
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException('Missing bearer token');
     const token = header.slice(7);
 
-    let payload: { sub?: string };
+    let payload: { sub?: string; purpose?: string };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
-    if (!payload.sub) throw new UnauthorizedException('Invalid token payload');
+    if (!payload.sub || payload.purpose === 'two-factor-challenge') {
+      throw new UnauthorizedException('Invalid token payload');
+    }
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },

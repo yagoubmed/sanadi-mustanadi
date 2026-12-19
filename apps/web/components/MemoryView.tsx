@@ -149,7 +149,7 @@ export function MemoryView({ locale }: { locale: Locale }) {
     }
   };
 
-  const useInSearch = async (entry: MemoryEntry) => {
+  const searchWithEntry = async (entry: MemoryEntry) => {
     const next = {
       sourceText: entry.sourceText,
       sourceLanguage: entry.sourceLanguage || sources[0],
@@ -311,7 +311,7 @@ export function MemoryView({ locale }: { locale: Locale }) {
                   <td className="p-2">{entry.qualityScore.toFixed(1)}</td>
                   <td className="p-2">{entry.reuseCount}</td>
                   <td className="p-2">
-                    <button className="font-semibold text-brand-600 hover:underline" type="button" onClick={() => void useInSearch(entry)}>{tr('memoryTrySearch')}</button>
+                    <button className="font-semibold text-brand-600 hover:underline" type="button" onClick={() => void searchWithEntry(entry)}>{tr('memoryTrySearch')}</button>
                   </td>
                 </tr>
               )) : (
@@ -340,7 +340,7 @@ export function MemoryView({ locale }: { locale: Locale }) {
             </div>
             <span className="text-xs text-slate-500">{entry.sourceLanguage?.toUpperCase() ?? '—'} → {entry.targetLanguage?.toUpperCase() ?? '—'}</span>
             <span className="chip">{entry.reuseCount}</span>
-            <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline" type="button" onClick={() => void useInSearch(entry)}>
+            <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline" type="button" onClick={() => void searchWithEntry(entry)}>
               <RefreshCw size={12} /> {tr('memoryTrySearch')}
             </button>
           </div>

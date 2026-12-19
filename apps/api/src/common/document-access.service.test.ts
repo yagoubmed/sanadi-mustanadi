@@ -21,9 +21,13 @@ const translator = {
   permissions: ['translation:correct'],
 };
 
-function createHarness(openRequest: { id: string } | null = null, humanWork: { id: string } | null = null) {
+function createHarness(
+  openRequest: { id: string } | null = null,
+  humanWork: { id: string } | null = null,
+  grant: Record<string, boolean> | null = null,
+) {
   const prisma = {
-    documentPermission: { findUnique: vi.fn().mockResolvedValue(null) },
+    documentPermission: { findUnique: vi.fn().mockResolvedValue(grant) },
     manualTranslationRequest: { findFirst: vi.fn().mockResolvedValue(openRequest) },
     translation: { findFirst: vi.fn().mockResolvedValue(humanWork) },
   };
@@ -91,5 +95,28 @@ describe('document access for manual translation requests', () => {
     await expect(service.can({ ...translator, id: 'owner1' }, document as never, 'read')).resolves.toBe(true);
     await expect(service.can({ ...translator, role: 'ADMIN' }, document as never, 'read')).resolves.toBe(true);
     expect(prisma.manualTranslationRequest.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('honors per-user document permissions for each action', async () => {
+    const { service, prisma } = createHarness(null, null, {
+      canRead: true,
+      canDownloadOriginal: false,
+      canDownloadTranslations: true,
+      canTranslate: false,
+      canCorrect: false,
+    });
+
+    await expect(service.can(translator, document as never, 'read')).resolves.toBe(true);
+    await expect(service.can(translator, document as never, 'downloadOriginal')).resolves.toBe(false);
+    await expect(service.can(translator, document as never, 'downloadTranslations')).resolves.toBe(true);
+    expect(prisma.documentPermission.findUnique).toHaveBeenCalled();
+  });
+
+  it('denies access while a document is under copyright review', async () => {
+    const { service, prisma } = createHarness({ id: 'req1' });
+
+    await expect(service.can(translator, { ...document, underCopyrightReview: true } as never, 'read'))
+      .resolves.toBe(false);
+    expect(prisma.documentPermission.findUnique).not.toHaveBeenCalled();
   });
 });

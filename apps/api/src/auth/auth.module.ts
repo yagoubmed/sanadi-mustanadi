@@ -7,9 +7,11 @@ import { PrismaService } from '../common/prisma.service';
 import { AuditService } from '../common/audit.service';
 import { MailerService } from '../common/mailer.service';
 import { env } from '../common/env';
+import { TwoFactorModule } from '../two-factor/two-factor.module';
 
 @Module({
   imports: [
+    TwoFactorModule,
     JwtModule.register({
       secret: env.jwtSecret,
       signOptions: { expiresIn: env.jwtExpiresIn as StringValue | number },

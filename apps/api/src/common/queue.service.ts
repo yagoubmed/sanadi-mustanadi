@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
+import { DEFAULT_JOB_OPTIONS } from '@sanadi/shared';
 import { redisConnection } from './redis-connection';
 
 const connection = redisConnection();
@@ -28,10 +29,7 @@ export class QueueService {
     // BullMQ custom job IDs cannot contain ':' (it is its internal separator).
     const safeJobId = idempotencyKey?.replace(/[^a-zA-Z0-9_-]/g, '-');
     const job = await this.queue(name).add(jobName, data, {
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 3000 },
-      removeOnComplete: 300,
-      removeOnFail: 500,
+      ...DEFAULT_JOB_OPTIONS,
       ...(safeJobId ? { jobId: safeJobId } : {}),
     });
     return String(job.id);
