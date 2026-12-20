@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Languages, Sparkles, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Languages, Library, Sparkles, Upload, Users } from 'lucide-react';
 import { endpoints, type DocumentDto } from '../../lib/api';
 import { t, type Locale } from '../../lib/i18n';
 import { FeaturedDocuments } from '../../components/FeaturedDocuments';
@@ -50,36 +50,72 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     label: groupLabel(categories.find((category) => category.slug === slug), slug, locale),
   }));
 
+  const stats = [
+    { icon: Languages, value: '11+', label: tr('heroStatLanguages') },
+    { icon: Sparkles, value: 'AI', label: tr('heroStatAi') },
+    { icon: Users, value: 'TM', label: tr('heroStatMemory') },
+    { icon: BookOpen, value: 'PDF', label: tr('heroStatDownloads') },
+  ];
+
   return (
     <div>
-      <section className="relative overflow-hidden border-b border-white/10 bg-navy-950 text-white">
-        <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 20% 20%, #0E9C93 0, transparent 45%), radial-gradient(circle at 80% 70%, #1B4377 0, transparent 45%)' }} />
-        <div className="relative mx-auto grid max-w-7xl gap-4 px-4 py-5 md:grid-cols-[1.6fr_1fr] md:items-center md:py-6">
+      <section className="relative overflow-hidden border-b border-gold-500/20 bg-navy-950 text-white">
+        <div className="absolute inset-0 bg-hero-glow opacity-80" />
+        <div
+          className="absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.4) 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+          }}
+        />
+        <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-12 md:grid-cols-[1.15fr_0.85fr] md:items-center lg:py-16">
           <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-brand-400">{tr('tagline')}</p>
-            <h1 className="text-2xl font-bold leading-tight md:text-3xl">{tr('heroTitle')}</h1>
-            <p className="mt-2 max-w-xl text-xs leading-6 text-white/70">{tr('heroText')}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href={`/${locale}/library`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-2 text-[11px] font-bold text-white hover:bg-brand-600">
-                {tr('explore')} <ArrowRight size={12} />
+            <p className="section-kicker !text-gold-300">{tr('heroEyebrow')}</p>
+            <h1 className="mt-3 text-3xl font-extrabold leading-[1.25] tracking-tight md:text-5xl">
+              {tr('heroTitle')}
+            </h1>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-white/70 md:text-base">
+              {tr('heroText')}
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href={`/${locale}/library`} className="btn-gold">
+                <Library size={17} /> {tr('explore')} <ArrowUpRight size={15} />
               </Link>
-              <Link href={`/${locale}/upload`} className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10">
-                {tr('startNow')}
+              <Link
+                href={`/${locale}/upload`}
+                className="btn-secondary !border-white/25 !bg-white/5 !text-white hover:!border-gold-300/50 hover:!bg-white/10"
+              >
+                <Upload size={17} /> {tr('startNow')}
               </Link>
             </div>
+            <p className="mt-7 flex items-center gap-2 text-xs text-white/55">
+              <span className="h-px w-8 bg-gold-400/60" />
+              {tr('tagline')}
+            </p>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {[
-              { icon: Languages, value: '11+', label: locale === 'ar' ? 'لغة مدعومة' : 'Supported languages' },
-              { icon: Sparkles, value: 'AI', label: locale === 'ar' ? 'ترجمة ذكية' : 'Smart translation' },
-              { icon: Users, value: 'TM', label: locale === 'ar' ? 'ذاكرة ترجمة' : 'Translation memory' },
-              { icon: BookOpen, value: 'PDF', label: locale === 'ar' ? 'تنزيل المستندات' : 'Document downloads' },
-            ].map(({ icon: Icon, value, label }) => (
-              <div key={label} className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 p-2 backdrop-blur">
-                <Icon className="shrink-0 text-brand-500" size={15} />
-                <div><div className="text-sm font-bold leading-tight">{value}</div><div className="text-[9px] text-white/60">{label}</div></div>
-              </div>
-            ))}
+
+          <div className="relative mx-auto w-full max-w-md">
+            <div className="absolute -inset-6 rounded-[2rem] bg-gradient-to-tr from-brand-500/20 to-gold-500/20 blur-2xl" />
+            <div className="relative grid grid-cols-2 gap-3">
+              {stats.map(({ icon: Icon, value, label }, index) => (
+                <div
+                  key={label}
+                  className={`book-frame flex h-36 flex-col justify-between p-4 transition duration-300 hover:-translate-y-1 ${
+                    index % 2 === 0 ? 'hover:rotate-1' : 'hover:-rotate-1'
+                  }`}
+                >
+                  <Icon size={20} className="text-gold-300" />
+                  <div>
+                    <div className="text-2xl font-extrabold leading-none tracking-tight text-white" dir="ltr">
+                      {value}
+                    </div>
+                    <div className="mt-1.5 text-[10px] font-semibold leading-tight text-white/65">{label}</div>
+                  </div>
+                  <span className="absolute bottom-3 end-3 h-6 w-6 rounded border border-white/10 bg-white/5" />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>

@@ -6,34 +6,101 @@
   color-scheme: light;
 }
 
-html, body {
+html,
+body {
   min-height: 100%;
 }
 
 body {
-  @apply bg-slate-50 text-navy-900 antialiased;
+  @apply bg-parchment-50 text-navy-900 antialiased;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(184, 134, 47, 0.07) 0, transparent 32%),
+    radial-gradient(circle at 88% 85%, rgba(14, 156, 147, 0.06) 0, transparent 32%);
+  background-attachment: fixed;
 }
 
-.card {
-  @apply rounded-xl border border-slate-200 bg-white shadow-card;
+@layer components {
+  .card {
+    @apply rounded-2xl border border-parchment-200 bg-white shadow-card;
+  }
+
+  .paper-panel {
+    @apply rounded-2xl border border-parchment-200 bg-parchment-50/90 shadow-card;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-navy-800 to-navy-950 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-navy-700 hover:to-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 focus-visible:ring-offset-2 disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-parchment-300 bg-white px-4 py-2.5 text-sm font-semibold text-navy-800 shadow-sm transition hover:border-gold-300 hover:bg-parchment-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 focus-visible:ring-offset-2 disabled:opacity-50;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-300 to-gold-500 px-4 py-2.5 text-sm font-bold text-navy-950 shadow-sm transition hover:from-gold-300 hover:to-gold-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 focus-visible:ring-offset-2 disabled:opacity-50;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-parchment-300 bg-white px-3 py-2.5 text-sm text-navy-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-semibold text-navy-800;
+  }
+
+  .chip {
+    @apply inline-flex items-center rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700;
+  }
+
+  .section-kicker {
+    @apply mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-gold-600;
+  }
+
+  .section-kicker::before {
+    content: '';
+    @apply h-px w-7 bg-gold-500;
+  }
+
+  .nav-link {
+    @apply inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300;
+  }
+
+  .nav-link-active {
+    @apply bg-white/10 text-white shadow-inset;
+  }
+
+  .tab-pill {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300;
+  }
+
+  .tab-pill-active {
+    @apply border-gold-500 bg-navy-900 text-white shadow-sm;
+  }
+
+  .tab-pill-idle {
+    @apply border-parchment-300 bg-white text-slate-600 hover:border-gold-300 hover:text-navy-800;
+  }
+
+  .book-frame {
+    @apply relative overflow-hidden rounded-xl border border-parchment-300 bg-gradient-to-br from-navy-800 via-navy-900 to-navy-950 shadow-book;
+  }
+
+  .book-frame::after {
+    content: '';
+    @apply pointer-events-none absolute inset-y-0 start-0 w-1.5 bg-gradient-to-b from-gold-300 via-gold-500 to-gold-600;
+  }
 }
 
-.btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-navy-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-700 disabled:opacity-50;
+::selection {
+  @apply bg-gold-100 text-navy-900;
 }
 
-.btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-navy-800 transition hover:bg-slate-50 disabled:opacity-50;
-}
-
-.input {
-  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
-}
-
-.label {
-  @apply mb-1.5 block text-sm font-semibold text-navy-800;
-}
-
-.chip {
-  @apply inline-flex items-center rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-600;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

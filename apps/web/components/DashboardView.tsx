@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Bookmark, Download, FileText, History, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Bookmark, Download, FileText, History, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { api, clearToken, endpoints, getToken, type AiUsageDto, type DocumentDto } from '../lib/api';
 import { formatMoney } from '../lib/format';
 import { t, type Locale } from '../lib/i18n';
@@ -21,6 +21,11 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
   const notify = useToast();
   const tr = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const visibilityLabel = (value: string) =>
+    value === 'PRIVATE' ? tr('visibilityPrivate')
+      : value === 'UNLISTED' ? tr('visibilityUnlisted')
+        : value === 'PUBLIC' ? tr('visibilityPublic')
+          : value;
 
   const loadDocuments = () => api<{ items: DocumentDto[] }>('/documents?mine=true&pageSize=50').then((result) => setDocs(result.items));
 
@@ -46,10 +51,10 @@ export function DashboardView({ locale }: { locale: Locale }) {
   }, [locale]);
 
   const stats = [
-    { label: tr('myDocuments'), value: docs.length, icon: FileText },
-    { label: tr('bookmarks'), value: bookmarks.length, icon: Bookmark },
-    { label: tr('readingHistory'), value: history.length, icon: History },
-    { label: tr('downloads'), value: downloads.length, icon: Download },
+    { label: tr('myDocuments'), value: docs.length, icon: FileText, tone: 'from-brand-50 to-white text-brand-700' },
+    { label: tr('bookmarks'), value: bookmarks.length, icon: Bookmark, tone: 'from-gold-50 to-white text-gold-700' },
+    { label: tr('readingHistory'), value: history.length, icon: History, tone: 'from-parchment-100 to-white text-navy-700' },
+    { label: tr('downloads'), value: downloads.length, icon: Download, tone: 'from-parchment-100 to-white text-navy-800' },
   ];
 
   const openEdit = (doc: DocumentDto) => {
@@ -99,22 +104,33 @@ export function DashboardView({ locale }: { locale: Locale }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-navy-900">{tr('dashboardTitle')}</h1>
-        <Link href={`/${locale}/upload`} className="btn-primary"><Plus size={16} /> {tr('upload')}</Link>
+      <div className="relative mb-8 overflow-hidden rounded-2xl border border-gold-500/20 bg-navy-950 p-6 text-white shadow-book md:p-8">
+        <div className="absolute inset-0 bg-hero-glow opacity-70" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="section-kicker !text-gold-300">{tr('digitalLibrary')}</p>
+            <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{tr('dashboardTitle')}</h1>
+          </div>
+          <Link href={`/${locale}/upload`} className="btn-gold !py-2.5 !text-xs">
+            <Plus size={16} /> {tr('upload')} <ArrowUpRight size={14} />
+          </Link>
+        </div>
       </div>
-      {error && <p className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="mb-5 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="card flex items-center gap-4 p-5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Icon size={20} /></span>
-            <div><div className="text-2xl font-bold">{value}</div><div className="text-xs text-slate-500">{label}</div></div>
+        {stats.map(({ label, value, icon: Icon, tone }) => (
+          <div key={label} className={`card flex items-center gap-4 bg-gradient-to-br p-5 ${tone}`}>
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white shadow-sm"><Icon size={21} /></span>
+            <div>
+              <div className="text-2xl font-extrabold leading-none text-navy-900">{value}</div>
+              <div className="mt-1.5 text-xs font-medium text-slate-500">{label}</div>
+            </div>
           </div>
         ))}
       </div>
       {usage && (
-        <div className="card mb-8 p-5">
-          <h2 className="mb-3 text-sm font-bold">{tr('usageTitle')}</h2>
+        <div className="paper-panel mb-8 p-5">
+          <h2 className="section-kicker !mb-3">{tr('usageTitle')}</h2>
           <div className="grid gap-3 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-5">
             <div><span className="font-semibold">{tr('usageCalls')}:</span> {usage.calls}</div>
             <div><span className="font-semibold">{tr('usageFailures')}:</span> {usage.failures} ({Math.round(usage.failureRate * 100)}%)</div>
@@ -125,9 +141,9 @@ export function DashboardView({ locale }: { locale: Locale }) {
         </div>
       )}
       {creditBalance && (
-        <Link href={`/${locale}/balance`} className="card mb-8 flex flex-wrap items-center justify-between gap-3 p-5 transition hover:border-brand-300">
+        <Link href={`/${locale}/balance`} className="card mb-8 flex flex-wrap items-center justify-between gap-3 border-gold-300/70 bg-gradient-to-l from-gold-50 to-white p-5 transition hover:shadow-book">
           <span className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Wallet size={19} /></span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-100 text-gold-700"><Wallet size={20} /></span>
             <span>
               <span className="block text-sm font-bold">{tr('outstandingCredit')}</span>
               <span className="block text-xs text-slate-500">{tr('balanceHelp')}</span>
@@ -136,21 +152,30 @@ export function DashboardView({ locale }: { locale: Locale }) {
           <span className="text-xl font-bold" dir="ltr">{formatMoney(creditBalance.outstandingUsd, locale)}</span>
         </Link>
       )}
-      <h2 className="mb-4 text-xl font-bold">{tr('myDocuments')}</h2>
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900 text-gold-300"><BookOpen size={19} /></span>
+        <div>
+          <p className="section-kicker !mb-0.5">{tr('digitalLibrary')}</p>
+          <h2 className="text-xl font-extrabold tracking-tight text-navy-900">{tr('myDocuments')}</h2>
+        </div>
+      </div>
       {docs.length === 0 ? (
-        <div className="card p-10 text-center text-sm text-slate-500">{tr('emptyState')}</div>
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-parchment-300 bg-white/60 py-14 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold-50 text-gold-600"><BookOpen size={24} /></span>
+          <p className="text-sm text-slate-500">{tr('emptyState')}</p>
+        </div>
       ) : (
         <div className="card overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-start text-xs text-slate-500">
+            <thead className="border-b border-parchment-200 bg-parchment-100 text-start text-xs font-bold text-navy-700">
               <tr><th className="p-3 text-start">{tr('title')}</th><th className="p-3 text-start">{tr('status')}</th><th className="p-3 text-start">{tr('visibility')}</th><th className="p-3 text-start">{tr('actions')}</th></tr>
             </thead>
             <tbody>
               {docs.map((doc) => (
-                <tr key={doc.id} className="border-t border-slate-100">
-                  <td className="p-3 font-semibold">{doc.title}</td>
-                  <td className="p-3"><span className="chip">{doc.status}</span></td>
-                  <td className="p-3">{doc.visibility}</td>
+                <tr key={doc.id} className="border-b border-parchment-100 transition hover:bg-parchment-50">
+                  <td className="p-3 font-semibold text-navy-900">{doc.title}</td>
+                  <td className="p-3"><span className="chip !bg-gold-50 !text-gold-700">{doc.status}</span></td>
+                  <td className="p-3"><span className="chip">{visibilityLabel(doc.visibility)}</span></td>
                   <td className="p-3">
                     <div className="flex flex-wrap items-center gap-3">
                       <Link className="font-semibold text-brand-600 hover:underline" href={`/${locale}/documents/${doc.id}`}>{tr('details')}</Link>
@@ -175,23 +200,29 @@ export function DashboardView({ locale }: { locale: Locale }) {
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl font-bold">{tr('editDocument')}</h2>
-              <button type="button" aria-label={tr('close')} onClick={() => setEditing(null)}><X size={18} /></button>
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-book">
+            <div className="flex items-center justify-between border-b border-parchment-200 bg-navy-950 px-6 py-4 text-white">
+              <h2 className="text-lg font-extrabold">{tr('editDocument')}</h2>
+              <button type="button" aria-label={tr('close')} onClick={() => setEditing(null)} className="rounded-lg p-1 transition hover:bg-white/10">
+                <X size={18} />
+              </button>
             </div>
-            <div className="space-y-4">
-              <div><label className="label">{tr('title')}</label><input className="input" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} /></div>
-              <div><label className="label">{tr('author')}</label><input className="input" value={editForm.authorName} onChange={(e) => setEditForm({ ...editForm, authorName: e.target.value })} /></div>
-              <div><label className="label">{tr('visibility')}</label>
-                <select className="input" value={editForm.visibility} onChange={(e) => setEditForm({ ...editForm, visibility: e.target.value })}>
-                  <option value="PRIVATE">PRIVATE</option><option value="UNLISTED">UNLISTED</option><option value="PUBLIC">PUBLIC</option>
-                </select>
+            <div className="p-6">
+              <div className="space-y-4">
+                <div><label className="label">{tr('title')}</label><input className="input" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} /></div>
+                <div><label className="label">{tr('author')}</label><input className="input" value={editForm.authorName} onChange={(e) => setEditForm({ ...editForm, authorName: e.target.value })} /></div>
+                <div><label className="label">{tr('visibility')}</label>
+                  <select className="input" value={editForm.visibility} onChange={(e) => setEditForm({ ...editForm, visibility: e.target.value })}>
+                    <option value="PRIVATE">{tr('visibilityPrivate')}</option>
+                    <option value="UNLISTED">{tr('visibilityUnlisted')}</option>
+                    <option value="PUBLIC">{tr('visibilityPublic')}</option>
+                  </select>
+                </div>
               </div>
-            </div>
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" className="btn-secondary text-xs" onClick={() => setEditing(null)}>{tr('close')}</button>
-              <button type="button" className="btn-primary text-xs" disabled={busy || !editForm.title.trim()} onClick={saveEdit}>{busy ? tr('saving') : tr('saveChanges')}</button>
+              <div className="mt-6 flex justify-end gap-2">
+                <button type="button" className="btn-secondary text-xs" onClick={() => setEditing(null)}>{tr('close')}</button>
+                <button type="button" className="btn-primary text-xs" disabled={busy || !editForm.title.trim()} onClick={saveEdit}>{busy ? tr('saving') : tr('saveChanges')}</button>
+              </div>
             </div>
           </div>
         </div>

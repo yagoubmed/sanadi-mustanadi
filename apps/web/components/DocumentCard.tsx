@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BookOpen, Download, Globe2 } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Download, Globe2 } from 'lucide-react';
 import type { DocumentDto } from '../lib/api';
 import type { Locale } from '../lib/i18n';
 import { t } from '../lib/i18n';
@@ -50,10 +50,10 @@ export function DocumentCard({ document, locale, compact = false }: { document: 
     ? `chip !leading-tight ${n <= 1 ? '!px-1.5 !py-0.5 !text-[10px]' : n <= 3 ? '!px-1.5 !py-[2px] !text-[9px]' : n <= 5 ? '!px-1 !py-[1px] !text-[8px]' : '!px-1 !py-[1px] !text-[7px]'}`
     : `chip !leading-tight ${n <= 1 ? '!px-2 !py-0.5 !text-[12px]' : n <= 3 ? '!px-2 !py-0.5 !text-[11px]' : n <= 5 ? '!px-1.5 !py-[2px] !text-[10px]' : '!px-1.5 !py-[1px] !text-[9px]'}`;
   const titleClass = compact
-    ? `line-clamp-2 font-bold text-navy-900 ${n <= 2 ? 'text-xs' : n <= 4 ? 'text-[11px]' : 'text-[10px]'}`
-    : `line-clamp-2 font-bold text-navy-900 ${n <= 2 ? 'text-sm' : n <= 4 ? 'text-[13px]' : 'text-xs'}`;
+    ? `line-clamp-2 font-bold text-navy-900 ${n <= 2 ? 'text-sm' : n <= 4 ? 'text-xs' : 'text-[11px]'}`
+    : `line-clamp-2 font-bold text-navy-900 ${n <= 2 ? 'text-base' : n <= 4 ? 'text-sm' : 'text-xs'}`;
   const metaClass = compact
-    ? `mt-1 line-clamp-1 text-slate-500 ${n <= 2 ? 'text-[10px]' : 'text-[9px]'}`
+    ? `mt-1 line-clamp-1 text-slate-500 ${n <= 2 ? 'text-[11px]' : 'text-[10px]'}`
     : `mt-1 line-clamp-1 text-slate-500 ${n <= 2 ? 'text-xs' : 'text-[11px]'}`;
   const langGap = compact ? (n <= 2 ? 'gap-1' : 'gap-0.5') : (n <= 3 ? 'gap-1.5' : 'gap-1');
   // A published edition is the visitor-facing surface: open the read-only PDF
@@ -65,27 +65,35 @@ export function DocumentCard({ document, locale, compact = false }: { document: 
     : `/${locale}/documents/${document.id}`;
 
   return (
-    <div className="card group flex h-full flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
+    <div className="card group relative flex h-full flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-gold-300 hover:shadow-book">
       <Link href={href} className="block">
-        <div className={`flex shrink-0 items-center justify-center overflow-hidden bg-gradient-to-br from-navy-800 to-navy-950 text-white ${compact ? 'h-16' : 'h-28'}`}>
+        <div className={`book-frame flex shrink-0 items-center justify-center ${compact ? 'h-28' : 'h-40'}`}>
           {document.coverUrl ? (
             <img
               src={document.coverUrl}
               alt={name}
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
               loading="lazy"
             />
           ) : (
-            <BookOpen size={compact ? 24 : 34} className="opacity-80" />
+            <div className="flex flex-col items-center gap-2 text-white/80">
+              <BookOpen size={compact ? 30 : 42} strokeWidth={1.5} />
+              <span className="h-px w-10 bg-gold-300/70" />
+            </div>
           )}
+          <span className="absolute top-2 end-2 rounded-full border border-white/10 bg-navy-950/70 px-2 py-0.5 text-[9px] font-bold text-gold-200 backdrop-blur">
+            {n}
+          </span>
+          <span className="absolute bottom-0 start-0 h-1 w-full bg-gradient-to-r from-gold-300 via-gold-500 to-brand-500" />
         </div>
       </Link>
-      <div className={`flex flex-1 flex-col ${compact ? 'p-2.5' : 'p-4'}`}>
+      <div className={`flex flex-1 flex-col ${compact ? 'p-3.5' : 'p-5'}`}>
+        <span className="mb-2 h-0.5 w-8 rounded-full bg-gold-400 transition-all duration-300 group-hover:w-14" />
         <Link href={href} className="block">
           <h3 className={titleClass}>{name}</h3>
           <p className={metaClass}>{document.authorName || t(locale, 'author')}</p>
         </Link>
-        <div className={`flex flex-wrap content-start items-start ${langGap} ${compact ? 'mt-2 min-h-[2.25rem]' : 'mt-3 min-h-[2.5rem]'}`}>
+        <div className={`flex flex-wrap content-start items-start ${langGap} ${compact ? 'mt-2.5 min-h-[2.25rem]' : 'mt-3.5 min-h-[2.5rem]'}`}>
           {entries.map(({ code, label, publication }) => {
             if (!publication) {
               return <span key={code} className={chipClass} title={label}>{label}</span>;
@@ -97,8 +105,8 @@ export function DocumentCard({ document, locale, compact = false }: { document: 
                 href={`/${locale}/publications/${publication.id}`}
                 className={`${chipClass} transition ${
                   paid
-                    ? '!bg-amber-50 !text-amber-800 hover:!bg-amber-100'
-                    : 'hover:bg-brand-50 hover:text-brand-700'
+                    ? '!bg-gold-50 !text-gold-700 hover:!bg-gold-100'
+                    : '!bg-brand-50 !text-brand-700 hover:!bg-brand-100'
                 }`}
                 title={paid ? `${label} · ${t(locale, 'paidAccess')}` : label}
                 aria-label={`${label}${paid ? ` · ${t(locale, 'paidAccess')}` : ''}`}
@@ -109,9 +117,16 @@ export function DocumentCard({ document, locale, compact = false }: { document: 
             );
           })}
         </div>
-        <div className={`mt-auto flex items-center justify-between border-t border-slate-100 text-slate-500 ${compact ? 'pt-2 text-[10px]' : 'pt-3 text-xs'}`}>
-          <span className="flex items-center gap-1"><Globe2 size={compact ? 11 : 13} /> {entries.length}</span>
-          <span className="flex items-center gap-1"><Download size={compact ? 11 : 13} /> {document._count?.downloadHistory ?? 0}</span>
+        <div className={`mt-auto flex items-center justify-between border-t border-parchment-200 text-slate-500 ${compact ? 'pt-2.5 text-[10px]' : 'pt-3.5 text-xs'}`}>
+          <span className="flex items-center gap-1"><Globe2 size={compact ? 12 : 14} /> {entries.length}</span>
+          <span className="flex items-center gap-1"><Download size={compact ? 12 : 14} /> {document._count?.downloadHistory ?? 0}</span>
+          <Link
+            href={href}
+            aria-label={t(locale, 'read')}
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-navy-900 text-white transition hover:bg-gold-500 hover:text-navy-950"
+          >
+            <ArrowUpRight size={13} />
+          </Link>
         </div>
       </div>
     </div>
