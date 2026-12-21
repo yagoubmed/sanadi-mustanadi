@@ -69,50 +69,50 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             backgroundSize: '48px 48px',
           }}
         />
-        <div className="relative mx-auto grid max-w-7xl gap-6 px-4 py-8 md:grid-cols-[1.2fr_0.8fr] md:items-center lg:py-10">
-          <div className="max-w-2xl">
-            <p className="section-kicker !text-gold-300">{tr('heroEyebrow')}</p>
-            <h1 className="mt-2 text-2xl font-extrabold leading-[1.25] tracking-tight md:text-4xl">
+        <div className="relative mx-auto grid max-w-7xl gap-4 px-4 py-5 md:grid-cols-[1.25fr_0.75fr] md:items-center md:gap-5 md:py-6">
+          <div className="max-w-xl">
+            <p className="section-kicker !mb-1 !text-gold-300">{tr('heroEyebrow')}</p>
+            <h1 className="mt-1 text-xl font-extrabold leading-[1.2] tracking-tight md:text-3xl">
               {tr('heroTitle')}
             </h1>
-            <p className="mt-3 max-w-xl text-xs leading-6 text-white/70 md:text-sm">
+            <p className="mt-2 max-w-lg text-[11px] leading-5 text-white/70 md:text-[13px] md:leading-6">
               {tr('heroText')}
             </p>
-            <div className="mt-5 flex flex-wrap gap-2.5">
-              <Link href={`/${locale}/library`} className="btn-gold !px-3.5 !py-2 !text-xs">
-                <Library size={15} /> {tr('explore')} <ArrowUpRight size={14} />
+            <div className="mt-3.5 flex flex-wrap gap-2">
+              <Link href={`/${locale}/library`} className="btn-gold !px-3 !py-1.5 !text-[11px]">
+                <Library size={14} /> {tr('explore')} <ArrowUpRight size={13} />
               </Link>
               <Link
                 href={`/${locale}/upload`}
-                className="btn-secondary !border-white/25 !bg-white/5 !px-3.5 !py-2 !text-xs !text-white hover:!border-gold-300/50 hover:!bg-white/10"
+                className="btn-secondary !border-white/25 !bg-white/5 !px-3 !py-1.5 !text-[11px] !text-white hover:!border-gold-300/50 hover:!bg-white/10"
               >
-                <Upload size={15} /> {tr('startNow')}
+                <Upload size={14} /> {tr('startNow')}
               </Link>
             </div>
-            <p className="mt-5 flex items-center gap-2 text-[11px] text-white/55">
-              <span className="h-px w-7 bg-gold-400/60" />
+            <p className="mt-3 flex items-center gap-2 text-[10px] text-white/55">
+              <span className="h-px w-6 bg-gold-400/60" />
               {tr('tagline')}
             </p>
           </div>
 
-          <div className="relative mx-auto w-full max-w-sm md:ms-auto">
-            <div className="absolute -inset-4 rounded-[1.5rem] bg-gradient-to-tr from-brand-500/15 to-gold-500/15 blur-2xl" />
-            <div className="relative grid grid-cols-2 gap-2">
+          <div className="relative mx-auto w-full max-w-[280px] md:ms-auto md:max-w-[300px]">
+            <div className="absolute -inset-3 rounded-[1.25rem] bg-gradient-to-tr from-brand-500/15 to-gold-500/15 blur-xl" />
+            <div className="relative grid grid-cols-2 gap-1.5">
               {stats.map(({ icon: Icon, value, label }, index) => (
                 <div
                   key={label}
-                  className={`book-frame flex h-24 flex-col justify-between p-3 transition duration-300 hover:-translate-y-0.5 ${
+                  className={`book-frame flex h-[72px] flex-col justify-between p-2.5 transition duration-300 hover:-translate-y-0.5 ${
                     index % 2 === 0 ? 'hover:rotate-1' : 'hover:-rotate-1'
                   }`}
                 >
-                  <Icon size={16} className="text-gold-300" />
+                  <Icon size={14} className="text-gold-300" />
                   <div>
-                    <div className="text-lg font-extrabold leading-none tracking-tight text-white" dir="ltr">
+                    <div className="text-base font-extrabold leading-none tracking-tight text-white" dir="ltr">
                       {value}
                     </div>
-                    <div className="mt-1 text-[9px] font-semibold leading-tight text-white/65">{label}</div>
+                    <div className="mt-0.5 text-[8px] font-semibold leading-tight text-white/65">{label}</div>
                   </div>
-                  <span className="absolute bottom-2.5 end-2.5 h-4 w-4 rounded border border-white/10 bg-white/5" />
+                  <span className="absolute bottom-2 end-2 h-3.5 w-3.5 rounded border border-white/10 bg-white/5" />
                 </div>
               ))}
             </div>
