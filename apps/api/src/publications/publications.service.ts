@@ -1,7 +1,7 @@
 ﻿import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import { PublicationCreateInput, PublicationUpdateInput, JOB, QUEUES } from '@sanadi/shared';
+import { PublicationCreateInput, PublicationUpdateInput, JOB, QUEUES, exportRendererVersion } from '@sanadi/shared';
 import { PrismaService } from '../common/prisma.service';
 import { StorageService } from '../common/storage.service';
 import { QueueService } from '../common/queue.service';
@@ -372,10 +372,20 @@ export class PublicationsService {
       && !/\.pdf$/i.test(doc.originalFilename)
       && /\.(docx|docm|dotx|odt|rtf)$/i.test(doc.originalFilename);
     const manualUpload = existing?.generatedFile?.kind === 'PUBLICATION_MANUAL_UPLOAD';
-    const needsFreshConversion = !manualUpload && wordOriginal && (isOriginal
-      ? existing?.generatedFile?.kind !== 'PUBLICATION_ORIGINAL_CONVERSION'
-      : existing?.generatedFile?.kind !== 'PUBLICATION_TRANSLATED_CONVERSION');
-    if (existing?.generatedFileId && !needsFreshConversion) {
+    const pdfSource = doc.mimeType === 'application/pdf' || /\.pdf$/i.test(doc.originalFilename);
+    const translatedOverlay = pdfSource && !isOriginal;
+    const needsFreshConversion = !manualUpload && (
+      wordOriginal
+        ? (isOriginal
+          ? existing?.generatedFile?.kind !== 'PUBLICATION_ORIGINAL_CONVERSION'
+          : existing?.generatedFile?.kind !== 'PUBLICATION_TRANSLATED_CONVERSION')
+        // PDF sources must be re-rendered when the page-preserving renderer changes.
+        : translatedOverlay && !existing?.generatedFile?.storageKey?.includes(`-${exportRendererVersion('pdf')}.`)
+    );
+    // After an explicit unpublish, regenerate on the next publish so the latest
+    // renderer/translation state is used. Manual owner uploads stay byte-for-byte.
+    const unpublished = existing?.status === 'UNPUBLISHED';
+    if (existing?.generatedFileId && !needsFreshConversion && !(unpublished && !manualUpload)) {
       const publication = await this.prisma.documentPublication.update({
         where: { id: existing.id },
         data: { ...shared, status: 'PUBLISHED', publishedAt: existing.publishedAt ?? new Date() },

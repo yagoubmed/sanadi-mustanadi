@@ -25,8 +25,12 @@ export const MAX_LATEX_SOURCE_BYTES = 1024 * 1024;
  * Cached exports embed the renderer version in their storage key. Bumping it
  * makes the API ignore older files and request a fresh render.
  * render-v4 embeds source figures in PDF exports (render-v3 dropped all images).
+ * render-v5 translates PDF sources directly onto their original pages so figures,
+ * frames, margins and heading positions are preserved.
+ * render-v6 renders those pages one at a time (no Chromium timeout on long books)
+ * and aligns translated paragraphs to every source line via token-stream matching.
  */
-export const EXPORT_RENDERER_VERSION = 'render-v4';
+export const EXPORT_RENDERER_VERSION = 'render-v6';
 /** TeX exports became ZIP bundles (main.tex + images/) in render-v4. */
 export const LATEX_RENDERER_VERSION = 'render-v4';
 
@@ -42,7 +46,7 @@ export const ORIGINAL_PDF_CONVERSION_VERSION = 'libreoffice-v1';
  * Translated editions are produced by patching the owner's Word file with the
  * approved translations and converting that patched copy with LibreOffice.
  */
-export const TRANSLATED_PDF_CONVERSION_VERSION = 'libreoffice-translation-v1';
+export const TRANSLATED_PDF_CONVERSION_VERSION = 'libreoffice-translation-v2';
 
 export const TRANSLATION_STYLES = ['academic', 'scientific', 'technical', 'literary', 'professional', 'general'] as const;
 export const TRANSLATION_QUALITY = ['draft', 'standard', 'high'] as const;

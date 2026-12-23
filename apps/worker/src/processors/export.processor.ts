@@ -14,8 +14,9 @@ import {
   HeadingLevel, AlignmentType, WidthType, BorderStyle, ImageRun, PageBreak, PageOrientation,
 } from 'docx';
 import { getObject, putObject, buildGeneratedKey } from '../storage';
-import { translateDocxInPlace } from '../documents/docx-translate';
+import { translateDocxInPlace, type DocxTranslationPatch } from '../documents/docx-translate';
 import { buildPdfHtml, type PdfSegment } from '../pdf-html/template';
+import { buildOverlayPdf } from '../pdf-overlay/pdf-overlay';
 import {
   buildLatexExport,
   buildTextExport,
@@ -33,8 +34,12 @@ const execFileAsync = promisify(execFile);
 /** Formats LibreOffice Writer can open without touching the stored original. */
 const LIBREOFFICE_EXTENSIONS = new Set(['.doc', '.docx', '.docm', '.dotx', '.odt', '.rtf']);
 
-/** Convert a Word/ODF document to PDF with an isolated LibreOffice profile. */
-async function libreofficeToPdf(source: Buffer, ext: string): Promise<Buffer> {
+/** Convert a Word/ODF document to PDF or DOCX with an isolated LibreOffice profile. */
+async function libreofficeConvert(
+  source: Buffer,
+  ext: string,
+  target: 'pdf' | 'docx',
+): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), 'sanadi-original-'));
   try {
     const inputPath = join(dir, 'original' + ext);
@@ -48,7 +53,7 @@ async function libreofficeToPdf(source: Buffer, ext: string): Promise<Buffer> {
         await execFileAsync('soffice', [
           profile,
           '--headless',
-          '--convert-to', 'pdf',
+          '--convert-to', target,
           '--outdir', dir,
           inputPath,
         ], { timeout: 300000, maxBuffer: 8 * 1024 * 1024 });
@@ -59,25 +64,76 @@ async function libreofficeToPdf(source: Buffer, ext: string): Promise<Buffer> {
       }
     }
     if (lastError) throw lastError;
-    const outputPath = join(dir, 'original.pdf');
-    const pdf = await readFile(outputPath);
-    if (!pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    const outputPath = join(dir, `original.${target}`);
+    const result = await readFile(outputPath);
+    if (target === 'pdf' && !result.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
       throw new Error('LibreOffice did not produce a PDF');
     }
-    return pdf;
+    return result;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-/**
- * Convert the exact file the owner uploaded into a PDF. The source object is
- * only read; no extraction, repair or translation is applied to it.
- */
+function libreofficeToPdf(source: Buffer, ext: string): Promise<Buffer> {
+  return libreofficeConvert(source, ext, 'pdf');
+}
+
+/** Convert the exact file the owner uploaded into a PDF. The source object is only read. */
 async function convertOriginalToPdf(document: { storageKey: string; originalFilename: string }): Promise<Buffer | null> {
   const ext = extname(document.originalFilename).toLowerCase();
   if (!LIBREOFFICE_EXTENSIONS.has(ext)) return null;
   return libreofficeToPdf(await getObject(document.storageKey), ext);
+}
+
+async function loadDocxPatches(
+  documentId: string,
+  versionId: string,
+  languageId: string,
+): Promise<DocxTranslationPatch[]> {
+  const [blocks, translations] = await Promise.all([
+    prisma.contentBlock.findMany({
+      where: { documentVersionId: versionId },
+      select: { id: true, text: true, metadata: true },
+    }),
+    prisma.translation.findMany({
+      where: { documentId, targetLanguageId: languageId, status: 'APPROVED' },
+      select: { sourceBlockId: true, currentVersion: { select: { translatedText: true } } },
+    }),
+  ]);
+  const blockById = new Map(blocks.map((block) => [block.id, block]));
+  return translations
+    .filter((translation) => translation.currentVersion?.translatedText?.trim())
+    .map((translation) => {
+      const block = blockById.get(translation.sourceBlockId);
+      return {
+        blockId: translation.sourceBlockId,
+        sourceText: block?.text ?? '',
+        translatedText: translation.currentVersion!.translatedText,
+        metadata: (block?.metadata ?? {}) as Record<string, unknown>,
+      };
+    })
+    .filter((patch) => patch.sourceText.trim());
+}
+
+/**
+ * Return the owner's Word file (or a LibreOffice DOCX conversion of a legacy
+ * Word/ODF/RTF file) with approved translations patched directly into its XML.
+ * Layout, fonts, page breaks, frames, tables and every embedded figure come
+ * from the original file, not from the block renderer.
+ */
+async function patchWordOriginal(
+  original: Buffer,
+  ext: string,
+  documentId: string,
+  versionId: string,
+  languageId: string,
+): Promise<Buffer | null> {
+  if (!LIBREOFFICE_EXTENSIONS.has(ext)) return null;
+  const patches = await loadDocxPatches(documentId, versionId, languageId);
+  if (!patches.length) return null;
+  const docx = ext === '.docx' ? original : await libreofficeConvert(original, ext, 'docx');
+  return translateDocxInPlace(docx, patches);
 }
 
 /**
@@ -90,35 +146,35 @@ async function convertTranslatedOriginalToPdf(
   documentId: string,
   versionId: string,
   languageId: string,
+  languageCode: string,
 ): Promise<Buffer | null> {
-  if (extname(document.originalFilename).toLowerCase() !== '.docx') return null;
-  const [blocks, translations] = await Promise.all([
-    prisma.contentBlock.findMany({
-      where: { documentVersionId: versionId },
-      select: { id: true, text: true, metadata: true },
-    }),
-    prisma.translation.findMany({
-      where: { documentId, targetLanguageId: languageId, status: 'APPROVED' },
-      select: { sourceBlockId: true, currentVersion: { select: { translatedText: true } } },
-    }),
-  ]);
-  if (!translations.length) return null;
-  const blockById = new Map(blocks.map((block) => [block.id, block]));
-  const patches = translations
-    .filter((translation) => translation.currentVersion?.translatedText?.trim())
-    .map((translation) => {
-      const block = blockById.get(translation.sourceBlockId);
-      return {
-        blockId: translation.sourceBlockId,
-        sourceText: block?.text ?? '',
-        translatedText: translation.currentVersion!.translatedText,
-        metadata: (block?.metadata ?? {}) as Record<string, unknown>,
-      };
-    })
-    .filter((patch) => patch.sourceText.trim());
-  const patched = translateDocxInPlace(await getObject(document.storageKey), patches);
-  if (!patched) return null;
-  return libreofficeToPdf(patched, '.docx');
+  const ext = extname(document.originalFilename).toLowerCase();
+  if (!LIBREOFFICE_EXTENSIONS.has(ext)) return null;
+  const original = await getObject(document.storageKey);
+  const patched = await patchWordOriginal(original, ext, documentId, versionId, languageId);
+  if (patched) return libreofficeToPdf(patched, '.docx');
+  // Legacy .doc/.odt/.rtf sources may not produce an exact DOCX text match.
+  // Keep their exact page geometry by overlaying the translated PDF instead of
+  // rebuilding the document from extracted blocks.
+  const basePdf = await libreofficeToPdf(original, ext);
+  const patches = await loadDocxPatches(documentId, versionId, languageId);
+  const blocks = await prisma.contentBlock.findMany({
+    where: { documentVersionId: versionId },
+    orderBy: { orderIndex: 'asc' },
+    select: { id: true, type: true, text: true, isTranslatable: true },
+  });
+  const byBlock = new Map(patches.map((patch) => [patch.blockId, patch.translatedText]));
+  return buildOverlayPdf({
+    sourcePdf: basePdf,
+    segments: blocks.map((block) => ({
+      type: block.type,
+      source: block.text ?? '',
+      translated: byBlock.get(block.id) ?? null,
+      translatable: block.isTranslatable,
+    })),
+    languageCode,
+    bilingual: false,
+  });
 }
 
 interface ExportImage {
@@ -521,7 +577,7 @@ export async function processExport(job: Job<ExportJobData>): Promise<{ fileId: 
     // A translated edition of a Word original keeps that file's layout and all
     // of its figures: patch the approved text into a copy and convert the copy.
     if (publication && !publication.isOriginal && format === 'pdf') {
-      const converted = await convertTranslatedOriginalToPdf(document, documentId, version.id, language.id);
+      const converted = await convertTranslatedOriginalToPdf(document, documentId, version.id, language.id, languageCode);
       if (converted) {
         const filename = `${documentId}-${languageCode}-translated-${TRANSLATED_PDF_CONVERSION_VERSION}.pdf`;
         const storageKey = buildGeneratedKey(documentId, filename);
@@ -598,9 +654,34 @@ export async function processExport(job: Job<ExportJobData>): Promise<{ fileId: 
     const contentType = format === 'tex' ? 'application/zip' : contentTypeForFormat(format);
     let buffer: Buffer;
     if (format === 'pdf') {
-      buffer = await buildPdf(languageCode, segments, bilingual);
+      // PDF originals keep their exact page geometry: draw approved translations
+      // over the source pages instead of reflowing extracted blocks. Word
+      // originals are already handled above by patching the original file.
+      const pdfSource = document.mimeType === 'application/pdf' || /\.pdf$/i.test(document.originalFilename);
+      // A failure is NOT downgraded to the block renderer: that path is what
+      // drops figures, tables and page geometry. Bilingual mode is the only
+      // intentional exception (it shows both source and translation).
+      const overlay = pdfSource && !publication?.isOriginal
+        ? await buildOverlayPdf({
+          sourcePdf: await getObject(document.storageKey),
+          segments,
+          languageCode,
+          bilingual,
+        })
+        : null;
+      buffer = overlay ?? await buildPdf(languageCode, segments, bilingual);
     } else if (format === 'docx') {
-      buffer = await buildDocx(languageCode, segments, bilingual);
+      // A translated Word download keeps the owner's original XML, media,
+      // tables, frames and page setup intact. Only bilingual exports rebuild
+      // from blocks so both source and translated prose can be shown together.
+      const patched = bilingual ? null : await patchWordOriginal(
+        await getObject(document.storageKey),
+        extname(document.originalFilename).toLowerCase(),
+        documentId,
+        version.id,
+        language.id,
+      );
+      buffer = patched ?? await buildDocx(languageCode, segments, bilingual);
     } else if (format === 'tex') {
       const bundle = new AdmZip();
       bundle.addFile('main.tex', buildLatexExport(document.title, languageCode, segments, bilingual));
