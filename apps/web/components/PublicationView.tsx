@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, BookOpen, Download, FileText, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, Download, FileText, Lock, Maximize2, Minimize2, ShieldCheck } from 'lucide-react';
 import { endpoints, getToken, type PublicationDto } from '../lib/api';
 import { t, type Locale } from '../lib/i18n';
 import { useToast } from './ToastProvider';
@@ -38,8 +38,35 @@ export function PublicationView({ locale, id }: { locale: Locale; id: string }) 
   const [pdfUrl, setPdfUrl] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const viewerRef = useRef<HTMLDivElement>(null);
   const notify = useToast();
   const tr = (key: Parameters<typeof t>[1]) => t(locale, key);
+
+  useEffect(() => {
+    const sync = () => setFullScreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  const toggleFullScreen = useCallback(async () => {
+    const element = viewerRef.current;
+    if (!element) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setFullScreen(false);
+      } else if (element.requestFullscreen) {
+        await element.requestFullscreen();
+        setFullScreen(true);
+      } else {
+        setFullScreen((previous) => !previous);
+      }
+    } catch {
+      // Browsers that block the Fullscreen API still get a viewport-filling overlay.
+      setFullScreen((previous) => !previous);
+    }
+  }, []);
 
   const load = useCallback(async (loadPdf: boolean) => {
     try {
@@ -209,14 +236,32 @@ export function PublicationView({ locale, id }: { locale: Locale; id: string }) 
 
           {publication.status !== 'PROCESSING' && publication.status !== 'FAILED' && (
             publication.hasAccess ? (
-              <div>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-navy-900">
+              <div
+                ref={viewerRef}
+                className={fullScreen ? 'fixed inset-0 z-50 flex flex-col bg-slate-900' : 'flex flex-col'}
+              >
+                <div className={fullScreen
+                  ? 'flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-2'
+                  : 'mb-3 flex flex-wrap items-center justify-between gap-2'}
+                >
+                  <p className={`flex items-center gap-2 text-sm font-semibold ${fullScreen ? 'text-white' : 'text-navy-900'}`}>
                     <ShieldCheck size={16} className="text-emerald-600" /> {tr('readHint')}
                   </p>
                   <div className="flex gap-2">
                     <button className="btn-secondary text-xs" onClick={() => void download()}>
                       <Download size={14} /> {tr('downloadPdf')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleFullScreen()}
+                      aria-label={fullScreen ? tr('exitFullScreen') : tr('fullScreen')}
+                      title={fullScreen ? tr('exitFullScreen') : tr('fullScreen')}
+                      className={fullScreen
+                        ? 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700'
+                        : 'btn-secondary text-xs'}
+                    >
+                      {fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                      {fullScreen ? tr('exitFullScreen') : tr('fullScreen')}
                     </button>
                   </div>
                 </div>
@@ -225,7 +270,9 @@ export function PublicationView({ locale, id }: { locale: Locale; id: string }) 
                     key={pdfUrl}
                     src={pdfUrl}
                     title={publication.title}
-                    className="h-[75vh] w-full rounded-xl border border-slate-200 bg-slate-50"
+                    className={fullScreen
+                      ? 'min-h-0 w-full flex-1 border-0 bg-slate-100'
+                      : 'h-[calc(100vh-240px)] min-h-[560px] w-full rounded-xl border border-slate-200 bg-slate-50'}
                   />
                 ) : (
                   <div className="flex h-64 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-500">

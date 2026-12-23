@@ -431,6 +431,8 @@ const dictionary = {
     readHint: 'تُعرض النسخة المنشورة بصيغة PDF للقراءة فقط.',
     viewPublication: 'فتح المستند',
     availableEditions: 'النسخ المنشورة:',
+    fullScreen: 'ملء الشاشة',
+    exitFullScreen: 'إنهاء ملء الشاشة',
   },
   en: {
     brand: 'Sanadi Mustanadi',
@@ -762,6 +764,8 @@ const dictionary = {
     readHint: 'The published edition is shown as a read-only PDF.',
     viewPublication: 'Open document',
     availableEditions: 'Published editions:',
+    fullScreen: 'Full screen',
+    exitFullScreen: 'Exit full screen',
   },
   fr: {
     brand: 'Sanadi Mustanadi',
@@ -1093,6 +1097,8 @@ const dictionary = {
     readHint: 'L’édition publiée est affichée en PDF en lecture seule.',
     viewPublication: 'Ouvrir le document',
     availableEditions: 'Éditions publiées :',
+    fullScreen: 'Plein écran',
+    exitFullScreen: 'Quitter le plein écran',
   },
 } as const;
 
