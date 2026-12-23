@@ -29,8 +29,10 @@ export const MAX_LATEX_SOURCE_BYTES = 1024 * 1024;
  * frames, margins and heading positions are preserved.
  * render-v6 renders those pages one at a time (no Chromium timeout on long books)
  * and aligns translated paragraphs to every source line via token-stream matching.
+ * render-v7 keeps translated Word downloads of PDF sources in fixed page layout
+ * instead of rebuilding them from extracted blocks.
  */
-export const EXPORT_RENDERER_VERSION = 'render-v6';
+export const EXPORT_RENDERER_VERSION = 'render-v7';
 /** TeX exports became ZIP bundles (main.tex + images/) in render-v4. */
 export const LATEX_RENDERER_VERSION = 'render-v4';
 

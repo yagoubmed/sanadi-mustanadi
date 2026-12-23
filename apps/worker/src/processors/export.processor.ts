@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import AdmZip from 'adm-zip';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -12,11 +12,12 @@ import puppeteer from 'puppeteer';
 import {
   Document as DocxDocument, Packer, Paragraph, TextRun, Table, TableCell, TableRow,
   HeadingLevel, AlignmentType, WidthType, BorderStyle, ImageRun, PageBreak, PageOrientation,
+  SectionType, type ISectionOptions,
 } from 'docx';
 import { getObject, putObject, buildGeneratedKey } from '../storage';
 import { translateDocxInPlace, type DocxTranslationPatch } from '../documents/docx-translate';
 import { buildPdfHtml, type PdfSegment } from '../pdf-html/template';
-import { buildOverlayPdf } from '../pdf-overlay/pdf-overlay';
+import { buildOverlayPdf, parseBboxLayout } from '../pdf-overlay/pdf-overlay';
 import {
   buildLatexExport,
   buildTextExport,
@@ -410,6 +411,80 @@ function docxPageBreak(): Paragraph {
   return new Paragraph({ children: [new PageBreak()] });
 }
 
+/**
+ * A PDF source has no Word XML to patch, so rebuilding it from extracted
+ * blocks loses figures, tables, frames and page flow. Instead, embed each page
+ * of the translated PDF overlay as a full-page image in a fixed-layout DOCX:
+ * every visual element keeps its exact position and appearance, and the Arabic
+ * translation is rendered on the original page itself.
+ */
+async function buildFixedLayoutDocxFromPdf(translatedPdf: Buffer): Promise<Buffer> {
+  const dir = await mkdtemp(join(tmpdir(), 'sanadi-pdf-docx-'));
+  try {
+    const pdfPath = join(dir, 'translated.pdf');
+    await writeFile(pdfPath, translatedPdf);
+    const bboxPath = join(dir, 'layout.html');
+    await execFileAsync('pdftotext', ['-bbox-layout', pdfPath, bboxPath], {
+      timeout: 300000,
+      maxBuffer: 100 * 1024 * 1024,
+    });
+    const layout = parseBboxLayout(await readFile(bboxPath, 'utf8'));
+    if (!layout.pages.length) throw new Error('Fixed-layout DOCX: could not read PDF page geometry');
+
+    const prefix = join(dir, 'page');
+    try {
+      await execFileAsync('pdftoppm', ['-jpeg', '-jpegopt', 'quality=88', '-r', '120', pdfPath, prefix], {
+        timeout: 600000,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+    } catch {
+      await execFileAsync('pdftoppm', ['-png', '-r', '120', pdfPath, prefix], {
+        timeout: 600000,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+    }
+    const byPage = new Map<number, { path: string; type: 'jpg' | 'png' }>();
+    for (const name of await readdir(dir)) {
+      const match = /^page-(\d+)\.(jpe?g|png)$/i.exec(name);
+      if (!match) continue;
+      byPage.set(Number(match[1]), {
+        path: join(dir, name),
+        type: /png$/i.test(name) ? 'png' : 'jpg',
+      });
+    }
+
+    const sections: ISectionOptions[] = [];
+    for (const page of layout.pages) {
+      const image = byPage.get(page.number);
+      if (!image) throw new Error(`Fixed-layout DOCX: missing render for page ${page.number}`);
+      const data = await readFile(image.path);
+      // A small inset keeps Word's inline line box from spilling onto a blank page.
+      const widthPx = Math.max(1, Math.round((page.width - 2) * (96 / 72)));
+      const heightPx = Math.max(1, Math.round((page.height - 4) * (96 / 72)));
+      sections.push({
+        ...(sections.length ? { type: SectionType.NEXT_PAGE } : {}),
+        properties: {
+          page: {
+            size: { width: Math.round(page.width * 20), height: Math.round(page.height * 20) },
+            margin: { top: 0, right: 0, bottom: 0, left: 0, header: 0, footer: 0, gutter: 0 },
+          },
+        },
+        children: [new Paragraph({
+          spacing: { before: 0, after: 0 },
+          children: [new ImageRun({
+            type: image.type,
+            data,
+            transformation: { width: widthPx, height: heightPx },
+          })],
+        })],
+      });
+    }
+    return Packer.toBuffer(new DocxDocument({ sections }));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 export async function buildDocx(
   languageCode: string,
   segments: Segment[],
@@ -671,17 +746,32 @@ export async function processExport(job: Job<ExportJobData>): Promise<{ fileId: 
         : null;
       buffer = overlay ?? await buildPdf(languageCode, segments, bilingual);
     } else if (format === 'docx') {
+      const pdfSource = document.mimeType === 'application/pdf' || /\.pdf$/i.test(document.originalFilename);
       // A translated Word download keeps the owner's original XML, media,
-      // tables, frames and page setup intact. Only bilingual exports rebuild
-      // from blocks so both source and translated prose can be shown together.
-      const patched = bilingual ? null : await patchWordOriginal(
+      // tables, frames and page setup intact. For a PDF source it keeps the
+      // original page images from the translated overlay. Only bilingual
+      // exports rebuild from blocks so both source and translated prose show.
+      const patched = bilingual || pdfSource ? null : await patchWordOriginal(
         await getObject(document.storageKey),
         extname(document.originalFilename).toLowerCase(),
         documentId,
         version.id,
         language.id,
       );
-      buffer = patched ?? await buildDocx(languageCode, segments, bilingual);
+      if (patched) {
+        buffer = patched;
+      } else if (pdfSource && !bilingual) {
+        const overlay = await buildOverlayPdf({
+          sourcePdf: await getObject(document.storageKey),
+          segments,
+          languageCode,
+          bilingual: false,
+        });
+        if (!overlay) throw new Error('Fixed-layout DOCX: overlay generation failed');
+        buffer = await buildFixedLayoutDocxFromPdf(overlay);
+      } else {
+        buffer = await buildDocx(languageCode, segments, bilingual);
+      }
     } else if (format === 'tex') {
       const bundle = new AdmZip();
       bundle.addFile('main.tex', buildLatexExport(document.title, languageCode, segments, bilingual));
