@@ -1,0 +1,16 @@
+﻿# sanadi-storage (10.3.0.10): /opt/sanadi/minio/docker-compose.yml
+# MinIO/SILO S3-compatible storage, bucket "sanadi", data at /data/minio.
+
+services:
+  minio:
+    image: sanadi-minio:latest
+    container_name: sanadi-minio
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: server /data --console-address ":9001"
+    ports:
+      - "10.3.0.10:9000:9000"
+      - "10.3.0.10:9001:9001"
+    volumes:
+      - /data/minio:/data

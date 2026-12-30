@@ -1,4 +1,4 @@
-﻿const PUBLIC_API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
+﻿const PUBLIC_API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 // Server components run inside the web container, where "localhost" is not the API container.
 // Set API_SERVER_URL to the internal service URL; browsers continue using NEXT_PUBLIC_API_URL.
 const SERVER_API_BASE = process.env.API_SERVER_URL ?? PUBLIC_API_BASE;

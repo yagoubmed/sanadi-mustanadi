@@ -1,0 +1,43 @@
+﻿# sanadi-data (10.2.0.10): /opt/sanadi/data/docker-compose.yml
+# PostgreSQL 16 + pgvector (100GB volume mounted at /data/postgresql) and Redis 7.
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg16
+    container_name: sanadi-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "10.2.0.10:5432:5432"
+    volumes:
+      - /data/postgresql/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: sanadi-redis
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: >
+      sh -c 'exec redis-server
+      --appendonly yes
+      --requirepass "$$REDIS_PASSWORD"'
+    ports:
+      - "10.2.0.10:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping 2>/dev/null | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  redis-data:

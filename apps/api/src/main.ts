@@ -52,7 +52,8 @@ async function bootstrap(): Promise<void> {
           fontSrc: ["'self'", 'https://fonts.gstatic.com'],
           imgSrc: ["'self'", 'data:', 'https:', 'blob:'],
           scriptSrc: ["'self'", "'unsafe-inline'"],
-          connectSrc: ["'self'", 'http://localhost:4000', 'ws://localhost:4000'],
+          // 'self' covers same-origin (/api behind Nginx/Caddy). Add explicit origins for dev/local.
+          connectSrc: ["'self'", ...env.webOrigins, ...env.webOrigins.map((o) => o.replace(/^http/, 'ws'))],
         },
       },
     }),
@@ -84,7 +85,7 @@ async function bootstrap(): Promise<void> {
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swagger));
 
   await app.listen(env.apiPort);
-  console.log(`API listening on http://localhost:${env.apiPort}/api (docs: /api/docs)`);
+  console.log(`API listening on port ${env.apiPort} (/api, docs: /api/docs)`);
 }
 
 bootstrap().then(() => {

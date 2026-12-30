@@ -1,0 +1,44 @@
+﻿# sanadi-app (10.1.0.10): /opt/sanadi/app/docker-compose.yml
+# API + Web + Worker + one-shot migrate. Bound to the private IP only.
+
+services:
+  migrate:
+    image: dockertest39/sanadi-mustanadi-api:latest
+    env_file: .env
+    command:
+      - sh
+      - -lc
+      - npx prisma migrate deploy --schema=packages/db/prisma/schema.prisma && node packages/db/dist/prisma/seed.js
+    restart: "no"
+
+  api:
+    image: dockertest39/sanadi-mustanadi-api:latest
+    container_name: sanadi-api
+    env_file: .env
+    ports:
+      - "10.1.0.10:4000:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    image: dockertest39/sanadi-mustanadi-worker:latest
+    container_name: sanadi-worker
+    env_file: .env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    image: dockertest39/sanadi-mustanadi-web:latest
+    container_name: sanadi-web
+    env_file: .env
+    environment:
+      API_SERVER_URL: http://api:4000/api
+    ports:
+      - "10.1.0.10:3000:3000"
+    depends_on:
+      - api
+    restart: unless-stopped
