@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, BookOpen, Languages, Library, Sparkles, Upload, Users } from 'lucide-react';
 import { endpoints, type DocumentDto } from '../../lib/api';
@@ -27,6 +28,23 @@ function groupLabel(category: Category | undefined, slug: string, locale: Locale
   if (category) return locale === 'ar' ? category.nameAr : category.nameEn;
   return slug;
 }
+
+// Animated books & translation background (deeper palette, faster drift).
+const FLOATING_BOOKS = [
+  { top: '8%', start: '36%', size: 34, delay: '0s', duration: '4.5s', rotate: -14 },
+  { top: '70%', start: '40%', size: 26, delay: '0.9s', duration: '5.2s', rotate: 12 },
+  { top: '28%', start: '91%', size: 30, delay: '1.3s', duration: '4.8s', rotate: -8 },
+  { top: '82%', start: '20%', size: 22, delay: '0.5s', duration: '5.6s', rotate: 16 },
+];
+
+const TRANSLATION_TOKENS = [
+  { text: 'أ ⇄ A', top: '10%', start: '4%', delay: '0s', duration: '5s' },
+  { text: 'عربي → English', top: '72%', start: '5%', delay: '0.8s', duration: '5.8s' },
+  { text: 'Books · كتب', top: '14%', start: '74%', delay: '0.4s', duration: '5.4s' },
+  { text: 'ترجمة ⇄ Translate', top: '80%', start: '68%', delay: '1.1s', duration: '6s' },
+  { text: 'Français · عربي', top: '42%', start: '88%', delay: '0.6s', duration: '6.4s' },
+  { text: 'معرفة · Knowledge', top: '48%', start: '1%', delay: '1.4s', duration: '5.5s' },
+];
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
@@ -69,6 +87,39 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             backgroundSize: '48px 48px',
           }}
         />
+        {/* Deeper animated book & translation background */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div className="hero-shelf absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-gold-600/25 via-gold-500/10 to-transparent" />
+          {FLOATING_BOOKS.map((book, index) => (
+            <span
+              key={index}
+              className="hero-float absolute text-gold-300/55"
+              style={{
+                top: book.top,
+                insetInlineStart: book.start,
+                animationDelay: book.delay,
+                animationDuration: book.duration,
+                '--hero-rotate': `${book.rotate}deg`,
+              } as CSSProperties}
+            >
+              <BookOpen size={book.size} strokeWidth={1.5} />
+            </span>
+          ))}
+          {TRANSLATION_TOKENS.map((token) => (
+            <span
+              key={token.text}
+              className="hero-token absolute rounded-full border border-gold-400/40 bg-navy-900/65 px-3 py-1 text-[11px] font-semibold tracking-wide text-gold-200/75 shadow-[0_4px_18px_rgba(6,19,36,0.45)] backdrop-blur-[2px]"
+              style={{
+                top: token.top,
+                insetInlineStart: token.start,
+                animationDelay: token.delay,
+                animationDuration: token.duration,
+              }}
+            >
+              {token.text}
+            </span>
+          ))}
+        </div>
         <div className="hero-sweep pointer-events-none absolute inset-0" aria-hidden="true" />
         <div className="relative mx-auto grid max-w-7xl gap-4 px-4 py-5 md:grid-cols-[1.25fr_0.75fr] md:items-center md:gap-5 md:py-6">
           <div className="max-w-xl">
@@ -103,7 +154,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                 <div
                   key={label}
                   className="hero-float-tile"
-                  style={{ animationDelay: `${index * 0.45}s` }}
+                  style={{ animationDelay: `${index * 0.25}s` }}
                 >
                   <div
                     className={`book-frame flex h-[72px] flex-col justify-between p-2.5 transition duration-300 hover:-translate-y-0.5 ${

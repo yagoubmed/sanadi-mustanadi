@@ -97,7 +97,7 @@ body {
 }
 
 @keyframes heroGlowPulse {
-  0%, 100% { opacity: 0.65; }
+  0%, 100% { opacity: 0.7; }
   50% { opacity: 1; }
 }
 
@@ -108,7 +108,7 @@ body {
 
 @keyframes heroTileFloat {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-5px); }
 }
 
 @keyframes heroSweep {
@@ -116,24 +116,64 @@ body {
   100% { transform: translateX(220%); }
 }
 
+@keyframes heroFloat {
+  0%, 100% { transform: translateY(0) rotate(var(--hero-rotate, 0deg)); opacity: 0.45; }
+  50% { transform: translateY(-16px) rotate(calc(var(--hero-rotate, 0deg) + 7deg)); opacity: 0.9; }
+}
+
+@keyframes heroTokenDrift {
+  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.6; }
+  50% { transform: translateY(-12px) translateX(10px); opacity: 1; }
+}
+
+@keyframes heroShelfGlow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
 .hero-frame {
   isolation: isolate;
 }
 
+.hero-frame::before {
+  content: '';
+  @apply pointer-events-none absolute inset-0;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(184, 134, 47, 0.34), transparent 62%),
+    radial-gradient(circle at 88% 100%, rgba(14, 156, 147, 0.16), transparent 55%);
+  animation: heroShelfGlow 3.5s ease-in-out infinite;
+}
+
 .hero-rise {
-  animation: heroRise 0.7s ease-out both;
+  animation: heroRise 0.45s ease-out both;
 }
 
 .hero-glow-pulse {
-  animation: heroGlowPulse 7s ease-in-out infinite;
+  animation: heroGlowPulse 3.5s ease-in-out infinite;
 }
 
 .hero-grid-drift {
-  animation: heroGridDrift 18s ease-in-out infinite;
+  animation: heroGridDrift 8s ease-in-out infinite;
 }
 
 .hero-float-tile {
-  animation: heroTileFloat 6s ease-in-out infinite;
+  animation: heroTileFloat 3s ease-in-out infinite;
+}
+
+.hero-float {
+  animation-name: heroFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.hero-token {
+  animation-name: heroTokenDrift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.hero-shelf {
+  animation: heroShelfGlow 3.5s ease-in-out infinite;
 }
 
 .hero-sweep::after {
@@ -141,8 +181,8 @@ body {
   position: absolute;
   inset: 0;
   width: 35%;
-  background: linear-gradient(90deg, transparent, rgba(184, 134, 47, 0.10), transparent);
-  animation: heroSweep 9s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(184, 134, 47, 0.18), transparent);
+  animation: heroSweep 4.5s ease-in-out infinite;
 }
 
 ::selection {
