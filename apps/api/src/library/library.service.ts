@@ -212,7 +212,7 @@ export class LibraryService {
                 targetLanguage: { select: { code: true } },
               },
             },
-            _count: { select: { downloadHistory: true, readingHistory: true } },
+            _count: { select: { downloadHistory: true, readingHistory: true, bookmarks: true } },
           },
         });
         // Reorder to match search rank order
@@ -253,7 +253,7 @@ export class LibraryService {
                 targetLanguage: { select: { code: true } },
               },
             },
-            _count: { select: { downloadHistory: true, readingHistory: true } },
+            _count: { select: { downloadHistory: true, readingHistory: true, bookmarks: true } },
           },
           orderBy,
           skip: (page - 1) * pageSize,
@@ -261,6 +261,14 @@ export class LibraryService {
         }),
         this.prisma.document.count({ where }),
       ]);
+    }
+    const bookmarkedIds = new Set<string>();
+    if (user?.id && items.length > 0) {
+      const mine = await this.prisma.bookmark.findMany({
+        where: { userId: user.id, documentId: { in: items.map((d: { id: string }) => d.id) } },
+        select: { documentId: true },
+      });
+      for (const b of mine) bookmarkedIds.add(b.documentId);
     }
     const itemsWithPreview = await Promise.all(items.map(async (doc) => {
       const withCover = await this.withCoverUrl(doc);
@@ -271,9 +279,14 @@ export class LibraryService {
           languageCode: translation.targetLanguage.code,
         })),
       });
-      const { translations, ...rest } = withCover;
+      const { translations, ...rest } = withCover as any;
       void translations;
-      return { ...rest, preview };
+      return {
+        ...rest,
+        preview,
+        bookmarkCount: doc._count?.bookmarks ?? 0,
+        bookmarkedByMe: bookmarkedIds.has(doc.id),
+      };
     }));
     return { items: itemsWithPreview, total, page, pageSize };
   }
@@ -284,16 +297,21 @@ export class LibraryService {
   }
 
   async toggleBookmark(documentId: string, user: AuthUser) {
-    await this.access.assert(user, documentId, 'read');
+    const doc = await this.access.assert(user, documentId, 'read');
+    // Favorites are a signal from other users; the document owner cannot bookmark their own document.
+    if (doc.ownerId === user.id) {
+      return { bookmarked: false, bookmarkCount: await this.prisma.bookmark.count({ where: { documentId } }), ownDocument: true };
+    }
     const existing = await this.prisma.bookmark.findUnique({
       where: { userId_documentId: { userId: user.id, documentId } },
     });
     if (existing) {
       await this.prisma.bookmark.delete({ where: { id: existing.id } });
-      return { bookmarked: false };
+    } else {
+      await this.prisma.bookmark.create({ data: { userId: user.id, documentId } });
     }
-    await this.prisma.bookmark.create({ data: { userId: user.id, documentId } });
-    return { bookmarked: true };
+    const bookmarkCount = await this.prisma.bookmark.count({ where: { documentId } });
+    return { bookmarked: !existing, bookmarkCount };
   }
 
   bookmarks(user: AuthUser) {

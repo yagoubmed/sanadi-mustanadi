@@ -275,6 +275,10 @@ export interface DocumentDto {
   originalLanguage: { code: string; nameEn: string; nameAr: string; nameFr?: string };
   category?: { slug: string; nameEn: string; nameAr: string } | null;
   languages?: { language: { code: string; nameEn: string; nameAr: string; nameFr?: string }; isPublished: boolean }[];
+  /** Bookmark (favorite) count shown publicly on cards. */
+  bookmarkCount?: number;
+  /** Whether the current logged-in user bookmarked this document. */
+  bookmarkedByMe?: boolean;
   /** Published PDF editions visitors can open from the library or home page. */
   publications?: {
     id: string;

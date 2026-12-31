@@ -117,54 +117,52 @@ export function DashboardView({ locale }: { locale: Locale }) {
 
       {error && <p className="mb-5 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid gap-3 grid-cols-2 xl:grid-cols-4">
         {stats.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="card p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-slate-500">{label}</p>
-                <p className="mt-2 text-3xl font-extrabold tracking-tight text-navy-900">{value}</p>
+          <div key={label} className="card px-4 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-slate-500">{label}</p>
+                <p className="mt-1 text-2xl font-extrabold tracking-tight text-navy-900">{value}</p>
               </div>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-parchment-100 text-navy-800 ring-1 ring-parchment-200">
-                <Icon size={19} />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-parchment-100 text-navy-800 ring-1 ring-parchment-200">
+                <Icon size={17} />
               </span>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-3">
-        <div className="card p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-navy-900">{tr('usageTitle')}</h2>
-              <p className="text-xs text-slate-500">AI / {tr('dashboardTitle')}</p>
-            </div>
+      <div className="mb-6 grid gap-3 lg:grid-cols-3">
+        <div className="card p-4 lg:col-span-2">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-navy-900">{tr('usageTitle')}</h2>
+            <p className="text-[11px] text-slate-500">AI</p>
           </div>
           {usage ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              <div className="rounded-xl bg-parchment-50 p-3 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageCalls')}</div><div className="mt-1 text-lg font-bold text-navy-900">{usage.calls}</div></div>
-              <div className="rounded-xl bg-parchment-50 p-3 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageFailures')}</div><div className="mt-1 text-lg font-bold text-navy-900">{usage.failures} <span className="text-xs font-medium text-slate-500">({Math.round(usage.failureRate * 100)}%)</span></div></div>
-              <div className="rounded-xl bg-parchment-50 p-3 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageTokens')}</div><div className="mt-1 text-lg font-bold text-navy-900">{(usage.totalInputTokens + usage.totalOutputTokens).toLocaleString()}</div></div>
-              <div className="rounded-xl bg-parchment-50 p-3 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageAvgLatency')}</div><div className="mt-1 text-lg font-bold text-navy-900">{usage.avgDurationMs} <span className="text-xs font-medium text-slate-500">ms</span></div></div>
-              <div className="rounded-xl bg-parchment-50 p-3 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageCost')}</div><div className="mt-1 text-lg font-bold text-navy-900">{usage.pricingKnown ? `$${usage.estimatedCostUsd.toFixed(4)}` : tr('noPriceClaimed')}</div></div>
+            <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
+              <div className="rounded-lg bg-parchment-50 px-3 py-2 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageCalls')}</div><div className="mt-0.5 text-base font-bold text-navy-900">{usage.calls}</div></div>
+              <div className="rounded-lg bg-parchment-50 px-3 py-2 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageFailures')}</div><div className="mt-0.5 text-base font-bold text-navy-900">{usage.failures} <span className="text-[11px] font-medium text-slate-500">({Math.round(usage.failureRate * 100)}%)</span></div></div>
+              <div className="rounded-lg bg-parchment-50 px-3 py-2 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageTokens')}</div><div className="mt-0.5 text-base font-bold text-navy-900">{(usage.totalInputTokens + usage.totalOutputTokens).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-parchment-50 px-3 py-2 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageAvgLatency')}</div><div className="mt-0.5 text-base font-bold text-navy-900">{usage.avgDurationMs} <span className="text-[11px] font-medium text-slate-500">ms</span></div></div>
+              <div className="rounded-lg bg-parchment-50 px-3 py-2 ring-1 ring-parchment-200"><div className="text-[11px] font-medium text-slate-500">{tr('usageCost')}</div><div className="mt-0.5 text-base font-bold text-navy-900">{usage.pricingKnown ? `$${usage.estimatedCostUsd.toFixed(4)}` : tr('noPriceClaimed')}</div></div>
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-parchment-300 bg-parchment-50/60 p-6 text-sm text-slate-500">{tr('loading')}</div>
+            <div className="rounded-lg border border-dashed border-parchment-300 bg-parchment-50/60 p-4 text-sm text-slate-500">{tr('loading')}</div>
           )}
         </div>
 
-        <Link href={`/${locale}/balance`} className="card flex flex-col justify-between p-5 transition hover:border-gold-300 hover:shadow-book">
+        <Link href={`/${locale}/balance`} className="card flex flex-col justify-between p-4 transition hover:border-gold-300 hover:shadow-book">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-slate-500">{tr('outstandingCredit')}</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight text-navy-900" dir="ltr">{formatMoney(creditBalance?.outstandingUsd ?? 0, locale)}</p>
+              <p className="text-xs font-medium text-slate-500">{tr('outstandingCredit')}</p>
+              <p className="mt-1 text-2xl font-extrabold tracking-tight text-navy-900" dir="ltr">{formatMoney(creditBalance?.outstandingUsd ?? 0, locale)}</p>
             </div>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-50 text-gold-700 ring-1 ring-gold-200">
-              <Wallet size={19} />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gold-50 text-gold-700 ring-1 ring-gold-200">
+              <Wallet size={17} />
             </span>
           </div>
-          <p className="mt-4 text-xs leading-5 text-slate-500">{tr('balanceHelp')}</p>
+          <p className="mt-3 text-[11px] leading-5 text-slate-500">{tr('balanceHelp')}</p>
         </Link>
       </div>
 

@@ -226,7 +226,7 @@ export class DocumentsService {
         versions: { orderBy: { versionNumber: 'desc' }, take: 5 },
         languages: { include: { language: true } },
         visualElements: { orderBy: { createdAt: 'asc' } },
-        _count: { select: { downloadHistory: true, readingHistory: true, translations: true, blocks: true } },
+        _count: { select: { downloadHistory: true, readingHistory: true, translations: true, blocks: true, bookmarks: true } },
       },
     });
     if (!doc) throw new NotFoundException('Document not found');
@@ -235,6 +235,9 @@ export class DocumentsService {
       where: { documentId: id },
       select: { status: true, targetLanguage: { select: { code: true } } },
     });
+    const bookmarkedByMe = user?.id
+      ? Boolean(await this.prisma.bookmark.findUnique({ where: { userId_documentId: { userId: user.id, documentId: id } }, select: { id: true } }))
+      : false;
     return {
       ...doc,
       manualRequests: manualRequests.map((request) => ({
@@ -243,6 +246,8 @@ export class DocumentsService {
       })),
       canManage: await this.access.can(user, doc, 'manage'),
       canTranslate: await this.access.can(user, doc, 'translate'),
+      bookmarkCount: doc._count?.bookmarks ?? 0,
+      bookmarkedByMe,
       coverUrl: await this.coverUrl(doc),
       visualElements: doc.visualElements.map((visual) => this.visualReview.sanitizeVisual(visual, user)),
     };

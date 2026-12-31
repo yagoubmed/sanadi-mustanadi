@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, Download, FileText, Lock, Maximize2, Minimize2, ShieldCheck } from 'lucide-react';
-import { endpoints, getToken, type PublicationDto } from '../lib/api';
+import { api, endpoints, getToken, type PublicationDto } from '../lib/api';
 import { t, type Locale } from '../lib/i18n';
 import { useToast } from './ToastProvider';
 
@@ -40,6 +40,7 @@ export function PublicationView({ locale, id }: { locale: Locale; id: string }) 
   const [busy, setBusy] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
   const viewerRef = useRef<HTMLDivElement>(null);
+  const readingRecorded = useRef<string | null>(null);
   const notify = useToast();
   const tr = (key: Parameters<typeof t>[1]) => t(locale, key);
 
@@ -73,6 +74,14 @@ export function PublicationView({ locale, id }: { locale: Locale; id: string }) 
       const fresh = await endpoints.publication(id);
       setPublication(fresh);
       setError('');
+      // Record a reading event once per publication/document (powers dashboard "Reading history").
+      if (fresh.document?.id && readingRecorded.current !== fresh.document.id) {
+        readingRecorded.current = fresh.document.id;
+        api(`/documents/${fresh.document.id}/reading`, {
+          method: 'POST',
+          body: JSON.stringify({ language: fresh.language?.code, progress: 0 }),
+        }).catch(() => undefined);
+      }
       if (loadPdf && fresh.contentReady && fresh.hasAccess) {
         const content = await endpoints.publicationContent(id);
         setPdfUrl(content.url);

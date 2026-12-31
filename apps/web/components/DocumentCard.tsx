@@ -1,10 +1,17 @@
+'use client';
+
 import Link from 'next/link';
-import { ArrowUpRight, BookOpen, Download, Globe2 } from 'lucide-react';
-import type { DocumentDto } from '../lib/api';
+import { useState } from 'react';
+import { ArrowUpRight, BookOpen, Download, Globe2, Star } from 'lucide-react';
+import { api, getToken, type DocumentDto } from '../lib/api';
 import type { Locale } from '../lib/i18n';
 import { t } from '../lib/i18n';
 
 export function DocumentCard({ document, locale, compact = false }: { document: DocumentDto; locale: Locale; compact?: boolean }) {
+  const [bookmarked, setBookmarked] = useState(Boolean(document.bookmarkedByMe));
+  const [bookmarkCount, setBookmarkCount] = useState<number>(document.bookmarkCount ?? 0);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const [canBookmark, setCanBookmark] = useState(false);
   type EditionEntry = {
     code: string;
     label: string;
@@ -46,6 +53,23 @@ export function DocumentCard({ document, locale, compact = false }: { document: 
   }
 
   const n = entries.length; // language/edition count drives text sizing
+  const toggleBookmark = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!canBookmark || bookmarkBusy) return;
+    setBookmarkBusy(true);
+    try {
+      const result = await api<{ bookmarked: boolean; bookmarkCount?: number; ownDocument?: boolean }>(`/documents/${document.id}/bookmark`, { method: 'POST' });
+      setBookmarked(result.bookmarked);
+      if (typeof result.bookmarkCount === 'number') setBookmarkCount(result.bookmarkCount);
+      else setBookmarkCount((c) => Math.max(0, c + (result.bookmarked ? 1 : -1)));
+    } catch {
+      // ignore (not allowed / network)
+    } finally {
+      setBookmarkBusy(false);
+    }
+  };
+
   const chipClass = compact
     ? `chip !leading-tight ${n <= 1 ? '!px-1.5 !py-0.5 !text-[10px]' : n <= 3 ? '!px-1.5 !py-[2px] !text-[9px]' : n <= 5 ? '!px-1 !py-[1px] !text-[8px]' : '!px-1 !py-[1px] !text-[7px]'}`
     : `chip !leading-tight ${n <= 1 ? '!px-2 !py-0.5 !text-[12px]' : n <= 3 ? '!px-2 !py-0.5 !text-[11px]' : n <= 5 ? '!px-1.5 !py-[2px] !text-[10px]' : '!px-1.5 !py-[1px] !text-[9px]'}`;
@@ -119,7 +143,23 @@ export function DocumentCard({ document, locale, compact = false }: { document: 
         </div>
         <div className={`mt-auto flex items-center justify-between border-t border-parchment-200 text-slate-500 ${compact ? 'pt-2.5 text-[10px]' : 'pt-3.5 text-xs'}`}>
           <span className="flex items-center gap-1"><Globe2 size={compact ? 12 : 14} /> {entries.length}</span>
-          <span className="flex items-center gap-1"><Download size={compact ? 12 : 14} /> {document._count?.downloadHistory ?? 0}</span>
+          <span className="flex items-center gap-2">
+            <span className="flex items-center gap-1"><Download size={compact ? 12 : 14} /> {document._count?.downloadHistory ?? 0}</span>
+            <button
+              type="button"
+              onClick={toggleBookmark}
+              disabled={!canBookmark || bookmarkBusy}
+              aria-pressed={bookmarked}
+              aria-label={t(locale, 'bookmarks')}
+              title={t(locale, 'bookmarks')}
+              className={`inline-flex items-center gap-1 rounded-md px-1 py-0.5 transition ${
+                bookmarked ? 'text-gold-600' : 'text-slate-500 hover:text-gold-600'
+              } ${!canBookmark ? 'cursor-default opacity-80' : ''}`}
+            >
+              <Star size={compact ? 12 : 14} className={bookmarked ? 'fill-current' : ''} />
+              <span>{bookmarkCount}</span>
+            </button>
+          </span>
           <Link
             href={href}
             aria-label={t(locale, 'read')}

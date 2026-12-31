@@ -29,10 +29,13 @@ export function DocumentView({ locale, id }: { locale: Locale; id: string }) {
   const [manualRequestError, setManualRequestError] = useState('');
   const [translationBusy, setTranslationBusy] = useState(false);
   const [manualRequestBusy, setManualRequestBusy] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const notify = useToast();
   const router = useRouter();
   const requestedLanguage = useRef<string | null>(null);
   const openedReaderFor = useRef<string | null>(null);
+  const readingRecorded = useRef<string | null>(null);
   const tr = (key: Parameters<typeof t>[1]) => t(locale, key);
 
   const load = () => {
@@ -62,6 +65,39 @@ export function DocumentView({ locale, id }: { locale: Locale; id: string }) {
       .catch((err) => setError(err instanceof Error ? err.message : tr('error')));
   };
   useEffect(load, [id]);
+
+  // Record a reading event once per document view (powers dashboard "Reading history").
+  useEffect(() => {
+    if (!id || readingRecorded.current === id) return;
+    readingRecorded.current = id;
+    api(`/documents/${id}/reading`, { method: 'POST', body: JSON.stringify({}) }).catch(() => undefined);
+  }, [id]);
+
+  // Load bookmark state for the current user.
+  useEffect(() => {
+    if (!getToken() || !id) return;
+    api<Array<{ documentId?: string; document?: { id?: string } }>>('/me/bookmarks')
+      .then((items) => setBookmarked(items.some((item) => item.documentId === id || item.document?.id === id)))
+      .catch(() => undefined);
+  }, [id]);
+
+  const toggleBookmark = async () => {
+    if (!getToken()) { notify(tr('loginRequired'), 'error'); return; }
+    setBookmarkBusy(true);
+    try {
+      const result = await api<{ bookmarked: boolean; bookmarkCount?: number; ownDocument?: boolean }>(`/documents/${id}/bookmark`, { method: 'POST' });
+      setBookmarked(result.bookmarked);
+      if (typeof result.bookmarkCount === 'number') {
+        setDoc((current) => current ? { ...current, bookmarkCount: result.bookmarkCount } : current);
+      } else {
+        setDoc((current) => current ? { ...current, bookmarkCount: Math.max(0, (current.bookmarkCount ?? 0) + (result.bookmarked ? 1 : -1)) } : current);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : tr('error'), 'error');
+    } finally {
+      setBookmarkBusy(false);
+    }
+  };
 
   useEffect(() => {
     setTranslationTask(tasks.find((task) => task.targetLanguage?.code === requestLanguageCode) ?? null);
@@ -249,7 +285,20 @@ export function DocumentView({ locale, id }: { locale: Locale; id: string }) {
         <div>
           <div className="card p-7">
             <span className="chip">{doc.category ? (locale === 'ar' ? doc.category.nameAr : doc.category.nameEn) : tr('documents')}</span>
-            <h1 className="mt-3 text-3xl font-bold text-navy-900">{doc.title}</h1>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+              <h1 className="text-3xl font-bold text-navy-900">{doc.title}</h1>
+              <button
+                type="button"
+                className={"btn-secondary !px-3 !py-2 " + (bookmarked ? "!border-gold-300 !bg-gold-50 !text-gold-700" : "")}
+                onClick={toggleBookmark}
+                disabled={bookmarkBusy}
+                aria-pressed={bookmarked}
+                title={tr('bookmarks')}
+              >
+                <Star size={16} className={bookmarked ? 'fill-current' : ''} /> {tr('bookmarks')}
+                {typeof doc.bookmarkCount === 'number' ? <span className="text-xs font-semibold">({doc.bookmarkCount})</span> : null}
+              </button>
+            </div>
             {doc.subtitle && <p className="mt-1 text-lg text-slate-500">{doc.subtitle}</p>}
             <p className="mt-3 text-sm text-slate-500">{tr('author')}: {doc.authorName || '—'}</p>
             <p className="mt-1 text-sm text-slate-500">{tr('sourceLanguage')}: {locale === 'ar' ? doc.originalLanguage.nameAr : doc.originalLanguage.nameEn}</p>

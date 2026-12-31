@@ -66,6 +66,7 @@ function tableRows(text: string, metadata: Record<string, unknown>): string[][] 
 }
 
 export function ReaderView({ locale, id, initialLanguage, isLatexDocument = false }: { locale: Locale; id: string; initialLanguage: string; isLatexDocument?: boolean }) {
+  const readingRecorded = useRef<string | null>(null);
   const [language, setLanguage] = useState(initialLanguage);
   const [showLatex, setShowLatex] = useState(false);
   const [blocks, setBlocks] = useState<BlockDto[]>([]);
@@ -137,6 +138,14 @@ export function ReaderView({ locale, id, initialLanguage, isLatexDocument = fals
     endpoints.blocks(id, language || undefined)
       .then((result) => { setBlocks(result.blocks); setTranslations(result.translations); })
       .catch((err) => setError(err instanceof Error ? err.message : tr('error')));
+  }, [id, language]);
+
+  // Record reading once per document/language (powers dashboard "Reading history").
+  useEffect(() => {
+    const key = `${id}:${language || 'original'}`;
+    if (!id || readingRecorded.current === key) return;
+    readingRecorded.current = key;
+    api(`/documents/${id}/reading`, { method: 'POST', body: JSON.stringify({ language: language || undefined, progress: 0 }) }).catch(() => undefined);
   }, [id, language]);
 
 
