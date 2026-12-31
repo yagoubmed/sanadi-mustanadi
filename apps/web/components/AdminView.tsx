@@ -619,41 +619,64 @@ export function AdminView({ locale }: { locale: Locale }) {
   const create = addDialog(section, tr);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-3xl font-bold text-navy-900"><ShieldCheck size={26} /> {tr('admin')}</h1>
+          <p className="section-kicker">{t(locale, 'digitalLibrary')}</p>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-navy-900 md:text-3xl"><ShieldCheck size={24} className="text-gold-600" /> {tr('admin')}</h1>
           <p className="mt-1 text-sm text-slate-500">{tr('adminPanelHelp')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {section === 'documents' && <Link href={`/${locale}/upload`} className="btn-secondary text-xs"><Plus size={15} /> {tr('uploadDocument')}</Link>}
+          {section === 'documents' && <Link href={`/${locale}/upload`} className="btn-secondary !py-2 !text-xs"><Plus size={15} /> {tr('uploadDocument')}</Link>}
           {create && (
-            <button type="button" className="btn-primary text-xs" onClick={() => setDialog(create)}>
+            <button type="button" className="btn-primary !py-2 !text-xs" onClick={() => setDialog(create)}>
               <Plus size={15} /> {create.title}
             </button>
           )}
         </div>
       </div>
 
-      <label className="mb-2 block text-xs font-semibold text-slate-500">{tr('admin')}</label>
-      <select
-        className="input mb-5 max-w-xs"
-        value={section}
-        onChange={(event) => changeSection(event.target.value as SectionKey)}
-        aria-label={tr('admin')}
-      >
-        {sections.map((key) => <option key={key} value={key}>{tr(sectionTitles[key])}</option>)}
-      </select>
+      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="card h-fit p-3 lg:sticky lg:top-24">
+          <p className="px-2 pb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{tr('admin')}</p>
+          <nav className="space-y-1" aria-label={tr('admin')}>
+            {sections.map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => changeSection(key)}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-start text-sm transition ${section === key ? 'bg-parchment-100 font-semibold text-navy-900 ring-1 ring-parchment-200' : 'text-slate-600 hover:bg-parchment-50 hover:text-navy-900'}`}
+              >
+                <span className="truncate">{tr(sectionTitles[key])}</span>
+                {section === key && <span className="ms-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold-500" />}
+              </button>
+            ))}
+          </nav>
+        </aside>
 
-      {error && <p className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <main className="min-w-0">
+          <div className="card mb-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{tr('admin')}</p>
+                <h2 className="mt-1 text-lg font-bold text-navy-900">{tr(sectionTitles[section])}</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                {pagedSections.has(section) && <span className="chip">{tr('total')}: {total}</span>}
+                <span className="chip">{loading ? tr('loading') : section === 'overview' ? tr('adminOverview') : `${tr('page')} ${page}`}</span>
+              </div>
+            </div>
+          </div>
+
+      {error && <p className="mb-5 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       {section === 'overview' ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {cards.map(([label, value]) => (
               <div key={String(label)} className="card p-5">
-                <div className="text-2xl font-bold">{String(value ?? 0)}</div>
-                <div className="text-xs text-slate-500">{String(label)}</div>
+                <div className="text-xs font-medium text-slate-500">{String(label)}</div>
+                <div className="mt-2 text-2xl font-extrabold tracking-tight text-navy-900">{String(value ?? 0)}</div>
               </div>
             ))}
           </div>
@@ -681,7 +704,7 @@ export function AdminView({ locale }: { locale: Locale }) {
             </form>
           )}
 
-          <div className="card overflow-x-auto">
+          <div className="card overflow-hidden"><div className="overflow-x-auto">
             <table className={`w-full ${section === 'credits' ? 'min-w-[1180px] table-fixed' : 'min-w-[720px]'} text-sm`}>
               {section === 'credits' && (
                 <colgroup>
@@ -698,7 +721,7 @@ export function AdminView({ locale }: { locale: Locale }) {
                   <col style={{ width: '80px' }} />
                 </colgroup>
               )}
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+              <thead className="bg-parchment-50 text-xs font-semibold uppercase tracking-[0.04em] text-slate-500">
                 <tr>
                   {columns[section].map((column) => <th key={column.key} className="px-3 py-3 text-start">{tr(column.label)}</th>)}
                   <th className="px-3 py-3 text-start">{tr('actions')}</th>
@@ -800,6 +823,7 @@ export function AdminView({ locale }: { locale: Locale }) {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
 
           {pagedSections.has(section) && (
@@ -828,6 +852,8 @@ export function AdminView({ locale }: { locale: Locale }) {
           )}
         </>
       )}
+        </main>
+      </div>
 
       {dialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
