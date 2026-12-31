@@ -91,6 +91,53 @@ body {
   }
 }
 
+@keyframes heroFloat {
+  0%, 100% { transform: translateY(0) rotate(var(--hero-rotate, 0deg)); opacity: 0.45; }
+  50% { transform: translateY(-18px) rotate(calc(var(--hero-rotate, 0deg) + 6deg)); opacity: 0.9; }
+}
+
+@keyframes heroTokenDrift {
+  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.55; }
+  50% { transform: translateY(-12px) translateX(8px); opacity: 0.95; }
+}
+
+@keyframes heroRise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes heroShelfGlow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.95; }
+}
+
+.hero-frame::before {
+  content: '';
+  @apply pointer-events-none absolute inset-0 opacity-60;
+  background: radial-gradient(circle at 50% 0%, rgba(184, 134, 47, 0.22), transparent 60%);
+  animation: heroShelfGlow 8s ease-in-out infinite;
+}
+
+.hero-float {
+  animation-name: heroFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.hero-token {
+  animation-name: heroTokenDrift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.hero-rise {
+  animation: heroRise 0.7s ease-out both;
+}
+
+.hero-line {
+  animation: heroRise 0.9s ease-out 0.15s both;
+}
+
 ::selection {
   @apply bg-gold-100 text-navy-900;
 }

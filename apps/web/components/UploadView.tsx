@@ -12,6 +12,22 @@ import { useToast } from './ToastProvider';
 type Language = { code: string; nameAr: string; nameEn: string };
 type Category = { slug: string; nameAr: string; nameEn: string };
 
+const COPYRIGHT_OPTIONS = [
+  'USER_OWNED', 'PERMISSION_GRANTED', 'CREATIVE_COMMONS',
+  'PUBLIC_DOMAIN', 'COPYRIGHT_PROTECTED', 'UNKNOWN',
+] as const;
+
+const COPYRIGHT_LABELS: Record<string, { ar: string; en: string; fr: string }> = {
+  USER_OWNED: { ar: 'ملكية المستخدم', en: 'User owned', fr: 'Propriété de l’utilisateur' },
+  PERMISSION_GRANTED: { ar: 'بإذن من صاحب الحقوق', en: 'Permission granted', fr: 'Autorisation accordée' },
+  CREATIVE_COMMONS: { ar: 'رخصة المشاع الإبداعي', en: 'Creative Commons', fr: 'Creative Commons' },
+  PUBLIC_DOMAIN: { ar: 'الملك العام', en: 'Public domain', fr: 'Domaine public' },
+  COPYRIGHT_PROTECTED: { ar: 'محمي بحقوق النشر', en: 'Copyright protected', fr: 'Protégé par le droit d’auteur' },
+  UNKNOWN: { ar: 'غير محدد', en: 'Unknown', fr: 'Inconnu' },
+};
+
+const VISIBILITY_OPTIONS = ['PRIVATE', 'UNLISTED', 'PUBLIC'] as const;
+
 /** Gemini is the configured free-tier path; never default to an unfunded provider by alphabetical order. */
 function preferredProvider(providers: AiProviderDto[]): AiProviderDto | undefined {
   const enabled = providers.filter((provider) => provider.isEnabled);
@@ -38,8 +54,8 @@ export function UploadView({ locale, languages, categories, providers }: { local
   const [form, setForm] = useState({
     title: '', authorName: '', description: '', originalLanguageCode: 'en', categorySlug: '',
     keywords: '', publicationYear: '', copyrightStatus: 'USER_OWNED', visibility: 'PRIVATE',
-    allowOnlineRead: true, allowDownloadOriginal: false, allowDownloadTranslations: true,
-    allowAiTranslation: true, allowCommunityCorrections: true, allowPublicTmReuse: false, allowSharing: false,
+    allowOnlineRead: true, allowDownloadOriginal: true, allowDownloadTranslations: false,
+    allowAiTranslation: true, allowCommunityCorrections: true, allowPublicTmReuse: true, allowSharing: false,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -256,12 +272,20 @@ export function UploadView({ locale, languages, categories, providers }: { local
             </div>
             <div><label className="label">{tr('copyright')}</label>
               <select className="input" value={form.copyrightStatus} onChange={(e) => set('copyrightStatus', e.target.value)}>
-                {['USER_OWNED', 'PERMISSION_GRANTED', 'CREATIVE_COMMONS', 'PUBLIC_DOMAIN', 'COPYRIGHT_PROTECTED', 'UNKNOWN'].map((v) => <option key={v} value={v}>{v}</option>)}
+                {COPYRIGHT_OPTIONS.map((value) => (
+                  <option key={value} value={value}>{COPYRIGHT_LABELS[value][locale]}</option>
+                ))}
               </select>
             </div>
             <div><label className="label">{tr('visibility')}</label>
               <select className="input" value={form.visibility} onChange={(e) => set('visibility', e.target.value)}>
-                <option value="PRIVATE">PRIVATE</option><option value="UNLISTED">UNLISTED</option><option value="PUBLIC">PUBLIC</option>
+                {VISIBILITY_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value === 'PRIVATE' ? tr('visibilityPrivate')
+                      : value === 'UNLISTED' ? tr('visibilityUnlisted')
+                        : tr('visibilityPublic')}
+                  </option>
+                ))}
               </select>
             </div>
             {[

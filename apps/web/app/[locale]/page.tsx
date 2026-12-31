@@ -1,5 +1,6 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, BookOpen, Languages, Library, Sparkles, Upload, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Library, Upload } from 'lucide-react';
 import { endpoints, type DocumentDto } from '../../lib/api';
 import { t, type Locale } from '../../lib/i18n';
 import { FeaturedDocuments } from '../../components/FeaturedDocuments';
@@ -28,6 +29,23 @@ function groupLabel(category: Category | undefined, slug: string, locale: Locale
   return slug;
 }
 
+// Decorative floating language / translation tokens used as the hero background.
+const TRANSLATION_TOKENS = [
+  { text: 'أ ⇄ A', top: '12%', start: '6%', delay: '0s', duration: '11s' },
+  { text: 'عربي → English', top: '68%', start: '8%', delay: '1.6s', duration: '13s' },
+  { text: 'Books · كتب', top: '18%', start: '74%', delay: '0.8s', duration: '12s' },
+  { text: 'ترجمة ⇄ Translate', top: '76%', start: '70%', delay: '2.2s', duration: '14s' },
+  { text: 'Français · عربي', top: '44%', start: '88%', delay: '1.2s', duration: '15s' },
+  { text: 'معرفة · Knowledge', top: '46%', start: '2%', delay: '2.8s', duration: '12.5s' },
+];
+
+const FLOATING_BOOKS = [
+  { top: '8%', start: '38%', size: 34, delay: '0.4s', duration: '10s', rotate: -14 },
+  { top: '72%', start: '42%', size: 26, delay: '1.9s', duration: '12s', rotate: 12 },
+  { top: '30%', start: '92%', size: 30, delay: '2.6s', duration: '11s', rotate: -8 },
+  { top: '84%', start: '22%', size: 22, delay: '0.9s', duration: '13s', rotate: 16 },
+];
+
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
   const locale = localeParam as Locale;
@@ -50,16 +68,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     label: groupLabel(categories.find((category) => category.slug === slug), slug, locale),
   }));
 
-  const stats = [
-    { icon: Languages, value: '11+', label: tr('heroStatLanguages') },
-    { icon: Sparkles, value: 'AI', label: tr('heroStatAi') },
-    { icon: Users, value: 'TM', label: tr('heroStatMemory') },
-    { icon: BookOpen, value: 'PDF', label: tr('heroStatDownloads') },
-  ];
-
   return (
     <div>
-      <section className="relative overflow-hidden border-b border-gold-500/20 bg-navy-950 text-white">
+      <section className="hero-frame relative overflow-hidden border-b border-gold-500/20 bg-navy-950 text-white">
         <div className="absolute inset-0 bg-hero-glow opacity-80" />
         <div
           className="absolute inset-0 opacity-[0.07]"
@@ -69,53 +80,56 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             backgroundSize: '48px 48px',
           }}
         />
-        <div className="relative mx-auto grid max-w-7xl gap-4 px-4 py-5 md:grid-cols-[1.25fr_0.75fr] md:items-center md:gap-5 md:py-6">
-          <div className="max-w-xl">
-            <p className="section-kicker !mb-1 !text-gold-300">{tr('heroEyebrow')}</p>
-            <h1 className="mt-1 text-xl font-extrabold leading-[1.2] tracking-tight md:text-3xl">
-              {tr('heroTitle')}
-            </h1>
-            <p className="mt-2 max-w-lg text-[11px] leading-5 text-white/70 md:text-[13px] md:leading-6">
-              {tr('heroText')}
-            </p>
-            <div className="mt-3.5 flex flex-wrap gap-2">
-              <Link href={`/${locale}/library`} className="btn-gold !px-3 !py-1.5 !text-[11px]">
-                <Library size={14} /> {tr('explore')} <ArrowUpRight size={13} />
-              </Link>
-              <Link
-                href={`/${locale}/upload`}
-                className="btn-secondary !border-white/25 !bg-white/5 !px-3 !py-1.5 !text-[11px] !text-white hover:!border-gold-300/50 hover:!bg-white/10"
-              >
-                <Upload size={14} /> {tr('startNow')}
-              </Link>
-            </div>
-            <p className="mt-3 flex items-center gap-2 text-[10px] text-white/55">
-              <span className="h-px w-6 bg-gold-400/60" />
-              {tr('tagline')}
-            </p>
-          </div>
 
-          <div className="relative mx-auto w-full max-w-[280px] md:ms-auto md:max-w-[300px]">
-            <div className="absolute -inset-3 rounded-[1.25rem] bg-gradient-to-tr from-brand-500/15 to-gold-500/15 blur-xl" />
-            <div className="relative grid grid-cols-2 gap-1.5">
-              {stats.map(({ icon: Icon, value, label }, index) => (
-                <div
-                  key={label}
-                  className={`book-frame flex h-[72px] flex-col justify-between p-2.5 transition duration-300 hover:-translate-y-0.5 ${
-                    index % 2 === 0 ? 'hover:rotate-1' : 'hover:-rotate-1'
-                  }`}
-                >
-                  <Icon size={14} className="text-gold-300" />
-                  <div>
-                    <div className="text-base font-extrabold leading-none tracking-tight text-white" dir="ltr">
-                      {value}
-                    </div>
-                    <div className="mt-0.5 text-[8px] font-semibold leading-tight text-white/65">{label}</div>
-                  </div>
-                  <span className="absolute bottom-2 end-2 h-3.5 w-3.5 rounded border border-white/10 bg-white/5" />
-                </div>
-              ))}
-            </div>
+        {/* Animated book & translation background */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div className="hero-shelf absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-gold-500/10 to-transparent" />
+          {FLOATING_BOOKS.map((book, index) => (
+            <span
+              key={index}
+              className="hero-float absolute text-gold-300/25"
+              style={{
+                top: book.top,
+                insetInlineStart: book.start,
+                animationDelay: book.delay,
+                animationDuration: book.duration,
+                '--hero-rotate': `${book.rotate}deg`,
+              } as CSSProperties}
+            >
+              <BookOpen size={book.size} strokeWidth={1.4} />
+            </span>
+          ))}
+          {TRANSLATION_TOKENS.map((token) => (
+            <span
+              key={token.text}
+              className="hero-token absolute rounded-full border border-gold-300/20 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold tracking-wide text-gold-200/45 backdrop-blur-[2px]"
+              style={{
+                top: token.top,
+                insetInlineStart: token.start,
+                animationDelay: token.delay,
+                animationDuration: token.duration,
+              }}
+            >
+              {token.text}
+            </span>
+          ))}
+        </div>
+
+        <div className="relative mx-auto flex max-w-7xl flex-col items-center px-4 py-16 text-center md:py-24">
+          <h1 className="hero-rise max-w-3xl text-3xl font-extrabold leading-[1.2] tracking-tight text-white md:text-5xl">
+            {tr('heroTitle')}
+          </h1>
+          <span className="hero-line mt-5 h-[2px] w-24 rounded-full bg-gradient-to-r from-transparent via-gold-400 to-transparent" />
+          <div className="hero-rise mt-7 flex flex-wrap justify-center gap-3">
+            <Link href={`/${locale}/library`} className="btn-gold !px-4 !py-2.5 !text-sm">
+              <Library size={16} /> {tr('explore')} <ArrowUpRight size={14} />
+            </Link>
+            <Link
+              href={`/${locale}/upload`}
+              className="btn-secondary !border-white/25 !bg-white/5 !px-4 !py-2.5 !text-sm !text-white hover:!border-gold-300/50 hover:!bg-white/10"
+            >
+              <Upload size={16} /> {tr('startNow')}
+            </Link>
           </div>
         </div>
       </section>
