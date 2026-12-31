@@ -91,51 +91,58 @@ body {
   }
 }
 
-@keyframes heroFloat {
-  0%, 100% { transform: translateY(0) rotate(var(--hero-rotate, 0deg)); opacity: 0.45; }
-  50% { transform: translateY(-18px) rotate(calc(var(--hero-rotate, 0deg) + 6deg)); opacity: 0.9; }
-}
-
-@keyframes heroTokenDrift {
-  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.55; }
-  50% { transform: translateY(-12px) translateX(8px); opacity: 0.95; }
-}
-
 @keyframes heroRise {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes heroShelfGlow {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.95; }
+@keyframes heroGlowPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
 }
 
-.hero-frame::before {
-  content: '';
-  @apply pointer-events-none absolute inset-0 opacity-60;
-  background: radial-gradient(circle at 50% 0%, rgba(184, 134, 47, 0.22), transparent 60%);
-  animation: heroShelfGlow 8s ease-in-out infinite;
+@keyframes heroGridDrift {
+  0%, 100% { background-position: 0 0; }
+  50% { background-position: 24px 24px; }
 }
 
-.hero-float {
-  animation-name: heroFloat;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
+@keyframes heroTileFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
 
-.hero-token {
-  animation-name: heroTokenDrift;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
+@keyframes heroSweep {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(220%); }
+}
+
+.hero-frame {
+  isolation: isolate;
 }
 
 .hero-rise {
   animation: heroRise 0.7s ease-out both;
 }
 
-.hero-line {
-  animation: heroRise 0.9s ease-out 0.15s both;
+.hero-glow-pulse {
+  animation: heroGlowPulse 7s ease-in-out infinite;
+}
+
+.hero-grid-drift {
+  animation: heroGridDrift 18s ease-in-out infinite;
+}
+
+.hero-float-tile {
+  animation: heroTileFloat 6s ease-in-out infinite;
+}
+
+.hero-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, rgba(184, 134, 47, 0.10), transparent);
+  animation: heroSweep 9s ease-in-out infinite;
 }
 
 ::selection {
